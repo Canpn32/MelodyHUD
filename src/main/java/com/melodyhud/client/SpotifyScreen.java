@@ -8,10 +8,15 @@ import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
+import java.util.concurrent.CompletionException;
+
 public class SpotifyScreen extends Screen {
 
     private EditBox clientIdField;
+    private Button connectButton;
+
     private String status = "Spotify hesabını bağla.";
+    private boolean connecting = false;
 
     public SpotifyScreen() {
         super(Component.literal("MelodyHUD"));
@@ -23,30 +28,30 @@ public class SpotifyScreen extends Screen {
 
         clientIdField = new EditBox(
                 this.font,
-                center - 100,
+                center - 110,
                 this.height / 2 - 35,
-                200,
+                220,
                 20,
                 Component.literal("Spotify Client ID")
         );
 
         clientIdField.setHint(
-                Component.literal("Spotify Client ID")
+                Component.literal("Client ID buraya")
         );
 
         addRenderableWidget(clientIdField);
 
-        addRenderableWidget(
-                Button.builder(
-                        Component.literal("Spotify'a Bağlan"),
-                        button -> connectSpotify()
-                ).bounds(
-                        center - 100,
-                        this.height / 2,
-                        200,
-                        20
-                ).build()
-        );
+        connectButton = Button.builder(
+                Component.literal("Spotify'a Bağlan"),
+                button -> connectSpotify()
+        ).bounds(
+                center - 100,
+                this.height / 2,
+                200,
+                20
+        ).build();
+
+        addRenderableWidget(connectButton);
 
         addRenderableWidget(
                 Button.builder(
@@ -74,25 +79,56 @@ public class SpotifyScreen extends Screen {
     }
 
     private void connectSpotify() {
+
+        if (connecting) return;
+
         String clientId = clientIdField.getValue().trim();
 
         if (clientId.isBlank()) {
-            status = "Önce Spotify Client ID gir.";
+            status = "Client ID bos olamaz!";
             return;
         }
 
-        status = "Spotify bağlantısı başlatılıyor...";
+        connecting = true;
+        connectButton.active = false;
+        status = "Spotify baglantisi baslatiliyor...";
 
-        SpotifyLogin.connect(clientId).whenComplete((result, error) -> {
-            Minecraft.getInstance().execute(() -> {
-                if (error == null) {
-                    status = "Spotify bağlantısı başarılı!";
-                } else {
-                    status = "Bağlantı başarısız: "
-                            + error.getMessage();
-                }
-            });
-        });
+        try {
+            SpotifyLogin.connect(clientId)
+                    .whenComplete((result, error) -> {
+
+                        Minecraft.getInstance().execute(() -> {
+                            connecting = false;
+                            connectButton.active = true;
+
+                            if (error == null) {
+                                status = "Spotify baglantisi basarili!";
+                            } else {
+                                Throwable cause = error;
+
+                                while (cause.getCause() != null
+                                        && (cause instanceof CompletionException
+                                        || cause.getCause() != null)) {
+                                    cause = cause.getCause();
+                                    if (cause == null) break;
+                                }
+
+                                status = "HATA: " +
+                                        (cause == null
+                                                ? error.getMessage()
+                                                : cause.getClass().getSimpleName()
+                                                + ": " + cause.getMessage());
+                            }
+                        });
+                    });
+
+        } catch (Throwable error) {
+            connecting = false;
+            connectButton.active = true;
+
+            status = "HATA: " + error.getClass().getSimpleName()
+                    + ": " + error.getMessage();
+        }
     }
 
     @Override
@@ -105,19 +141,27 @@ public class SpotifyScreen extends Screen {
         renderBackground(graphics);
 
         graphics.drawCenteredString(
-                this.font,
+                font,
                 "MELODYHUD",
-                this.width / 2,
-                this.height / 2 - 85,
+                width / 2,
+                height / 2 - 85,
                 0xFFFF8296
         );
 
         graphics.drawCenteredString(
-                this.font,
-                status,
-                this.width / 2,
-                this.height / 2 + 88,
+                font,
+                "SPOTIFY CONNECTION",
+                width / 2,
+                height / 2 - 58,
                 0xFFFFFFFF
+        );
+
+        graphics.drawCenteredString(
+                font,
+                status,
+                width / 2,
+                height / 2 + 90,
+                0xFFFF8296
         );
 
         super.render(graphics, mouseX, mouseY, partialTick);
@@ -128,3 +172,4 @@ public class SpotifyScreen extends Screen {
         return false;
     }
 }
+
