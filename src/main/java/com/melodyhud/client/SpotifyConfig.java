@@ -1,4 +1,5 @@
 
+
 package com.melodyhud.client;
 
 import java.io.IOException;
@@ -11,48 +12,33 @@ import java.util.Properties;
 
 public final class SpotifyConfig {
 
-    private static final Path CONFIG_PATH = Paths.get(
-            System.getProperty("user.home"),
-            ".melodyhud",
-            "spotify.properties"
-    );
+    private static final Path CONFIG_DIR =
+            Paths.get(System.getProperty("user.home"), ".melodyhud");
 
-    private static final Properties PROPERTIES = new Properties();
+    private static final Path CONFIG_FILE =
+            CONFIG_DIR.resolve("spotify.properties");
 
     private static String clientId = "";
 
     private SpotifyConfig() {}
 
     public static synchronized void load() {
-        PROPERTIES.clear();
+        Properties properties = new Properties();
 
-        if (Files.exists(CONFIG_PATH)) {
-            try (InputStream input = Files.newInputStream(CONFIG_PATH)) {
-                PROPERTIES.load(input);
-                clientId = PROPERTIES.getProperty("client_id", "");
-            } catch (IOException exception) {
-                System.err.println("[MelodyHUD] Config could not be loaded: "
-                        + exception.getMessage());
+        if (Files.exists(CONFIG_FILE)) {
+            try (InputStream input = Files.newInputStream(CONFIG_FILE)) {
+                properties.load(input);
+                clientId = properties.getProperty("client_id", "");
+            } catch (IOException e) {
+                System.err.println("MelodyHUD config okunamadi: " + e.getMessage());
             }
-        }
-    }
-
-    public static synchronized void save() {
-        try {
-            Files.createDirectories(CONFIG_PATH.getParent());
-
-            PROPERTIES.setProperty("client_id", clientId);
-
-            try (OutputStream output = Files.newOutputStream(CONFIG_PATH)) {
-                PROPERTIES.store(output, "MelodyHUD Spotify Configuration");
-            }
-        } catch (IOException exception) {
-            System.err.println("[MelodyHUD] Config could not be saved: "
-                    + exception.getMessage());
         }
     }
 
     public static synchronized String getClientId() {
+        if (clientId.isBlank()) {
+            load();
+        }
         return clientId;
     }
 
@@ -61,11 +47,18 @@ public final class SpotifyConfig {
         save();
     }
 
-    public static synchronized boolean isConfigured() {
-        return !clientId.isBlank();
-    }
+    private static synchronized void save() {
+        Properties properties = new Properties();
+        properties.setProperty("client_id", clientId);
 
-    public static Path getConfigPath() {
-        return CONFIG_PATH;
+        try {
+            Files.createDirectories(CONFIG_DIR);
+
+            try (OutputStream output = Files.newOutputStream(CONFIG_FILE)) {
+                properties.store(output, "MelodyHUD Spotify Settings");
+            }
+        } catch (IOException e) {
+            System.err.println("MelodyHUD config kaydedilemedi: " + e.getMessage());
+        }
     }
 }
