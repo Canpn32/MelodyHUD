@@ -13,7 +13,6 @@ permissions:
 
 jobs:
   build:
-    name: Build Forge Mod
     runs-on: ubuntu-latest
 
     steps:
@@ -25,15 +24,16 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-          cache: gradle
 
-      - name: Grant execute permission
-        run: chmod +x gradlew
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.1.1'
 
-      - name: Build mod
-        run: ./gradlew --no-daemon build
+      - name: Build MelodyHUD
+        run: gradle --no-daemon build
 
-      - name: Upload mod JAR
+      - name: Upload JAR
         uses: actions/upload-artifact@v4
         with:
           name: MelodyHUD-Forge-1.20.1
