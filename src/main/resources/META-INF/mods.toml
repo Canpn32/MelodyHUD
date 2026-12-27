@@ -1,0 +1,20 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="MIT"
+[[mods]]
+modId="melodyhud"
+version="0.1.0"
+displayName="MelodyHUD"
+description='''A clean, Apple Music-inspired music HUD for Minecraft.'''
+[[dependencies.melodyhud]]
+modId="forge"
+mandatory=true
+versionRange="[47,)"
+ordering="NONE"
+side="CLIENT"
+[[dependencies.melodyhud]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.20.1,1.21)"
+ordering="NONE"
+side="CLIENT"
