@@ -15,7 +15,7 @@ public class SpotifyScreen extends Screen {
     private EditBox clientIdField;
     private Button connectButton;
 
-    private String status = "Spotify hesabını bağla.";
+    private String status = "Spotify hesabini bagla.";
     private boolean connecting = false;
 
     public SpotifyScreen() {
@@ -39,10 +39,13 @@ public class SpotifyScreen extends Screen {
                 Component.literal("Client ID buraya")
         );
 
+        // Kayitli Client ID otomatik yuklenir.
+        clientIdField.setValue(SpotifyConfig.getClientId());
+
         addRenderableWidget(clientIdField);
 
         connectButton = Button.builder(
-                Component.literal("Spotify'a Bağlan"),
+                Component.literal("Spotify'a Baglan"),
                 button -> connectSpotify()
         ).bounds(
                 center - 100,
@@ -55,7 +58,7 @@ public class SpotifyScreen extends Screen {
 
         addRenderableWidget(
                 Button.builder(
-                        Component.literal("Müzik Kartını Göster / Gizle"),
+                        Component.literal("Muzik Kartini Goster / Gizle"),
                         button -> ClientHud.toggleVisible()
                 ).bounds(
                         center - 100,
@@ -89,6 +92,9 @@ public class SpotifyScreen extends Screen {
             return;
         }
 
+        // Client ID bilgisayara kaydedilir.
+        SpotifyConfig.setClientId(clientId);
+
         connecting = true;
         connectButton.active = false;
         status = "Spotify baglantisi baslatiliyor...";
@@ -98,6 +104,7 @@ public class SpotifyScreen extends Screen {
                     .whenComplete((result, error) -> {
 
                         Minecraft.getInstance().execute(() -> {
+
                             connecting = false;
                             connectButton.active = true;
 
@@ -106,28 +113,27 @@ public class SpotifyScreen extends Screen {
                             } else {
                                 Throwable cause = error;
 
-                                while (cause.getCause() != null
-                                        && (cause instanceof CompletionException
-                                        || cause.getCause() != null)) {
+                                while (cause.getCause() != null) {
                                     cause = cause.getCause();
-                                    if (cause == null) break;
                                 }
 
-                                status = "HATA: " +
-                                        (cause == null
-                                                ? error.getMessage()
-                                                : cause.getClass().getSimpleName()
-                                                + ": " + cause.getMessage());
+                                status = "HATA: "
+                                        + cause.getClass().getSimpleName()
+                                        + ": "
+                                        + cause.getMessage();
                             }
                         });
                     });
 
         } catch (Throwable error) {
+
             connecting = false;
             connectButton.active = true;
 
-            status = "HATA: " + error.getClass().getSimpleName()
-                    + ": " + error.getMessage();
+            status = "HATA: "
+                    + error.getClass().getSimpleName()
+                    + ": "
+                    + error.getMessage();
         }
     }
 
@@ -141,30 +147,35 @@ public class SpotifyScreen extends Screen {
         renderBackground(graphics);
 
         graphics.drawCenteredString(
-                font,
+                this.font,
                 "MELODYHUD",
-                width / 2,
-                height / 2 - 85,
+                this.width / 2,
+                this.height / 2 - 85,
                 0xFFFF8296
         );
 
         graphics.drawCenteredString(
-                font,
+                this.font,
                 "SPOTIFY CONNECTION",
-                width / 2,
-                height / 2 - 58,
+                this.width / 2,
+                this.height / 2 - 58,
                 0xFFFFFFFF
         );
 
         graphics.drawCenteredString(
-                font,
+                this.font,
                 status,
-                width / 2,
-                height / 2 + 90,
+                this.width / 2,
+                this.height / 2 + 90,
                 0xFFFF8296
         );
 
-        super.render(graphics, mouseX, mouseY, partialTick);
+        super.render(
+                graphics,
+                mouseX,
+                mouseY,
+                partialTick
+        );
     }
 
     @Override
@@ -172,4 +183,3 @@ public class SpotifyScreen extends Screen {
         return false;
     }
 }
-
