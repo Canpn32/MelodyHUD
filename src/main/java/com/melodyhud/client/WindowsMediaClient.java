@@ -7,41 +7,105 @@ import com.google.gson.JsonParser;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
 public final class WindowsMediaClient {
 
-    private static final String SCRIPT =
-            "try { " +
-            "Add-Type -AssemblyName System.Runtime.WindowsRuntime -ErrorAction Stop; " +
-            "$null = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType=WindowsRuntime]; " +
-            "$manager = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync().GetAwaiter().GetResult(); " +
-            "$session = $manager.GetCurrentSession(); " +
-            "if ($null -eq $session) { Write-Output 'NO_SESSION'; exit 0 }; " +
-            "$props = $session.TryGetMediaPropertiesAsync().GetAwaiter().GetResult(); " +
-            "$info = @{ title=$props.Title; artist=$props.Artist; album=$props.AlbumTitle }; " +
-            "$info | ConvertTo-Json -Compress " +
-            "} catch { Write-Error $_.Exception.ToString(); exit 1 }";
+    private static final String SCRIPT = """
+        $ErrorActionPreference = 'Stop'
+
+        try {
+            Add-Type -AssemblyName System.Runtime.WindowsRuntime
+
+            function Wait-WinRT($operation, $resultType) {
+                $method = [System.WindowsRuntimeSystemExtensions].GetMethods() |
+                    Where-Object {
+                        $_.Name -eq 'AsTask' -and
+                        $_.IsGenericMethod -and
+                        $_.GetParameters().Count -eq 1
+                    } |
+                    Select-Object -First 1
+
+                $generic = $method.MakeGenericMethod($resultType)
+                $task = $generic.Invoke($null, @($operation))
+
+                return $task.GetAwaiter().GetResult()
+            }
+
+            $managerType = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]
+
+            $operation = $managerType::RequestAsync()
+
+            $manager = Wait-WinRT `
+                $operation `
+                $managerType
+
+            $session = $manager.GetCurrentSession()
+
+            if ($null -eq $session) {
+                Write-Output 'NO_SESSION'
+                exit 0
+            }
+
+            $propsType = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties]
+
+            $propsOperation = $session.TryGetMediaPropertiesAsync()
+
+            $props = Wait-WinRT `
+                $propsOperation `
+                $propsType
+
+            $playback = $session.GetPlaybackInfo()
+            $timeline = $session.GetTimelineProperties()
+
+            $result = @{
+                title = $props.Title
+                artist = $props.Artist
+                album = $props.AlbumTitle
+                source = $session.SourceAppUserModelId
+                playing = ($playback.PlaybackStatus.ToString() -eq 'Playing')
+                position = [math]::Max(0, [int]$timeline.Position.TotalSeconds)
+                duration = [math]::Max(0, [int]$timeline.EndTime.TotalSeconds)
+            }
+
+            ConvertTo-Json -InputObject $result -Compress -Depth 4
+
+        } catch {
+            [Console]::Error.WriteLine($_.Exception.ToString())
+            exit 1
+        }
+        """;
 
     private WindowsMediaClient() {}
 
     public static CompletableFuture<JsonObject> getCurrentlyPlaying() {
+
         return CompletableFuture.supplyAsync(() -> {
+
             try {
+                String encodedScript = Base64.getEncoder().encodeToString(
+                        SCRIPT.getBytes(StandardCharsets.UTF_16LE)
+                );
+
                 Process process = new ProcessBuilder(
                         "powershell.exe",
                         "-NoProfile",
-                        "-ExecutionPolicy", "Bypass",
-                        "-Command",
-                        SCRIPT
+                        "-NonInteractive",
+                        "-EncodedCommand",
+                        encodedScript
                 ).redirectErrorStream(true).start();
 
-                boolean finished = process.waitFor(10, TimeUnit.SECONDS);
+                boolean finished = process.waitFor(
+                        10, TimeUnit.SECONDS
+                );
 
                 if (!finished) {
                     process.destroyForcibly();
-                    throw new RuntimeException("PowerShell zaman aşımına uğradı.");
+                    throw new RuntimeException(
+                            "Windows medya isteği zaman aşımına uğradı."
+                    );
                 }
 
                 StringBuilder output = new StringBuilder();
@@ -51,9 +115,11 @@ public final class WindowsMediaClient {
                                 process.getInputStream(),
                                 StandardCharsets.UTF_8
                         ))) {
+
                     String line;
+
                     while ((line = reader.readLine()) != null) {
-                        output.append(line).append("\n");
+                        output.append(line).append('\n');
                     }
                 }
 
@@ -63,16 +129,19 @@ public final class WindowsMediaClient {
                     throw new RuntimeException(result);
                 }
 
-                if (result.isBlank() || result.equals("NO_SESSION")) {
+                if (result.isBlank() ||
+                        result.equals("NO_SESSION")) {
                     return null;
                 }
 
-                return JsonParser.parseString(result).getAsJsonObject();
+                return JsonParser.parseString(result)
+                        .getAsJsonObject();
 
             } catch (Exception e) {
                 throw new RuntimeException(
-                        "Windows medya bilgisi okunamadı: " +
-                        e.getMessage(), e
+                        "Windows medya bilgisi okunamadı: "
+                                + e.getMessage(),
+                        e
                 );
             }
         });
