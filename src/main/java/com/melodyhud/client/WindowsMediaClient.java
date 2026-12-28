@@ -28,19 +28,25 @@ public final class WindowsMediaClient {
                     } |
                     Select-Object -First 1
 
+                if ($null -eq $method) {
+                    throw 'AsTask metodu bulunamadi.'
+                }
+
                 $generic = $method.MakeGenericMethod($resultType)
                 $task = $generic.Invoke($null, @($operation))
 
                 return $task.GetAwaiter().GetResult()
             }
 
-            $managerType = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]
+            $managerType = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType=WindowsRuntime]
 
             $operation = $managerType::RequestAsync()
+            $manager = Wait-WinRT $operation $managerType
 
-            $manager = Wait-WinRT `
-                $operation `
-                $managerType
+            if ($null -eq $manager) {
+                Write-Output 'NO_MANAGER'
+                exit 0
+            }
 
             $session = $manager.GetCurrentSession()
 
@@ -49,22 +55,19 @@ public final class WindowsMediaClient {
                 exit 0
             }
 
-            $propsType = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties]
+            $propsType = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties, Windows.Media.Control, ContentType=WindowsRuntime]
 
             $propsOperation = $session.TryGetMediaPropertiesAsync()
-
-            $props = Wait-WinRT `
-                $propsOperation `
-                $propsType
+            $props = Wait-WinRT $propsOperation $propsType
 
             $playback = $session.GetPlaybackInfo()
             $timeline = $session.GetTimelineProperties()
 
             $result = @{
-                title = $props.Title
-                artist = $props.Artist
-                album = $props.AlbumTitle
-                source = $session.SourceAppUserModelId
+                title = [string]$props.Title
+                artist = [string]$props.Artist
+                album = [string]$props.AlbumTitle
+                source = [string]$session.SourceAppUserModelId
                 playing = ($playback.PlaybackStatus.ToString() -eq 'Playing')
                 position = [math]::Max(0, [int]$timeline.Position.TotalSeconds)
                 duration = [math]::Max(0, [int]$timeline.EndTime.TotalSeconds)
@@ -86,36 +89,34 @@ public final class WindowsMediaClient {
 
             try {
                 String encodedScript = Base64.getEncoder().encodeToString(
-                        SCRIPT.getBytes(StandardCharsets.UTF_16LE)
+                    SCRIPT.getBytes(StandardCharsets.UTF_16LE)
                 );
 
                 Process process = new ProcessBuilder(
-                        "powershell.exe",
-                        "-NoProfile",
-                        "-NonInteractive",
-                        "-EncodedCommand",
-                        encodedScript
+                    "powershell.exe",
+                    "-NoProfile",
+                    "-NonInteractive",
+                    "-EncodedCommand",
+                    encodedScript
                 ).redirectErrorStream(true).start();
 
-                boolean finished = process.waitFor(
-                        10, TimeUnit.SECONDS
-                );
+                boolean finished = process.waitFor(15, TimeUnit.SECONDS);
 
                 if (!finished) {
                     process.destroyForcibly();
                     throw new RuntimeException(
-                            "Windows medya isteği zaman aşımına uğradı."
+                        "Windows medya istegi zaman asimina ugradi."
                     );
                 }
 
                 StringBuilder output = new StringBuilder();
 
                 try (BufferedReader reader = new BufferedReader(
-                        new InputStreamReader(
-                                process.getInputStream(),
-                                StandardCharsets.UTF_8
-                        ))) {
-
+                    new InputStreamReader(
+                        process.getInputStream(),
+                        StandardCharsets.UTF_8
+                    )
+                )) {
                     String line;
 
                     while ((line = reader.readLine()) != null) {
@@ -129,19 +130,18 @@ public final class WindowsMediaClient {
                     throw new RuntimeException(result);
                 }
 
-                if (result.isBlank() ||
-                        result.equals("NO_SESSION")) {
+                if (result.isBlank()
+                    || result.equals("NO_SESSION")
+                    || result.equals("NO_MANAGER")) {
                     return null;
                 }
 
-                return JsonParser.parseString(result)
-                        .getAsJsonObject();
+                return JsonParser.parseString(result).getAsJsonObject();
 
             } catch (Exception e) {
                 throw new RuntimeException(
-                        "Windows medya bilgisi okunamadı: "
-                                + e.getMessage(),
-                        e
+                    "Windows medya bilgisi okunamadi: " + e.getMessage(),
+                    e
                 );
             }
         });
