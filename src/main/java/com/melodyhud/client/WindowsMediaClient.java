@@ -12,18 +12,17 @@ import java.util.concurrent.TimeUnit;
 
 public final class WindowsMediaClient {
 
-    private static final String POWERSHELL =
-            "powershell.exe";
-
     private static final String SCRIPT =
-            "Add-Type -AssemblyName System.Runtime.WindowsRuntime; " +
+            "try { " +
+            "Add-Type -AssemblyName System.Runtime.WindowsRuntime -ErrorAction Stop; " +
             "$null = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType=WindowsRuntime]; " +
             "$manager = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync().GetAwaiter().GetResult(); " +
             "$session = $manager.GetCurrentSession(); " +
-            "if ($null -eq $session) { exit 0 }; " +
+            "if ($null -eq $session) { Write-Output 'NO_SESSION'; exit 0 }; " +
             "$props = $session.TryGetMediaPropertiesAsync().GetAwaiter().GetResult(); " +
             "$info = @{ title=$props.Title; artist=$props.Artist; album=$props.AlbumTitle }; " +
-            "$info | ConvertTo-Json -Compress";
+            "$info | ConvertTo-Json -Compress " +
+            "} catch { Write-Error $_.Exception.ToString(); exit 1 }";
 
     private WindowsMediaClient() {}
 
@@ -31,22 +30,18 @@ public final class WindowsMediaClient {
         return CompletableFuture.supplyAsync(() -> {
             try {
                 Process process = new ProcessBuilder(
-                        POWERSHELL,
+                        "powershell.exe",
                         "-NoProfile",
-                        "-NonInteractive",
+                        "-ExecutionPolicy", "Bypass",
                         "-Command",
                         SCRIPT
                 ).redirectErrorStream(true).start();
 
-                boolean finished = process.waitFor(
-                        5, TimeUnit.SECONDS
-                );
+                boolean finished = process.waitFor(10, TimeUnit.SECONDS);
 
                 if (!finished) {
                     process.destroyForcibly();
-                    throw new RuntimeException(
-                            "Windows medya isteği zaman aşımına uğradı."
-                    );
+                    throw new RuntimeException("PowerShell zaman aşımına uğradı.");
                 }
 
                 StringBuilder output = new StringBuilder();
@@ -56,31 +51,28 @@ public final class WindowsMediaClient {
                                 process.getInputStream(),
                                 StandardCharsets.UTF_8
                         ))) {
-
                     String line;
-
                     while ((line = reader.readLine()) != null) {
-                        output.append(line);
+                        output.append(line).append("\n");
                     }
                 }
 
+                String result = output.toString().trim();
+
                 if (process.exitValue() != 0) {
-                    throw new RuntimeException(
-                            "Windows medya sistemi hata verdi: " + output
-                    );
+                    throw new RuntimeException(result);
                 }
 
-                if (output.toString().isBlank()) {
+                if (result.isBlank() || result.equals("NO_SESSION")) {
                     return null;
                 }
 
-                return JsonParser.parseString(
-                        output.toString()
-                ).getAsJsonObject();
+                return JsonParser.parseString(result).getAsJsonObject();
 
             } catch (Exception e) {
                 throw new RuntimeException(
-                        "Windows medya bilgisi okunamadı.", e
+                        "Windows medya bilgisi okunamadı: " +
+                        e.getMessage(), e
                 );
             }
         });
