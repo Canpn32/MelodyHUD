@@ -123,4 +123,3 @@ public class ClientHud {
                 : s.substring(0, max - 1) + "…";
     }
 }
-
