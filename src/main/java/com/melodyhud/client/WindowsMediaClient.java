@@ -15,7 +15,8 @@ public final class WindowsMediaClient {
 
     private static final String SCRIPT = """
         $ErrorActionPreference = 'Stop'
-        [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+        [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+        $OutputEncoding = New-Object System.Text.UTF8Encoding($false)
 
         try {
             Add-Type -AssemblyName System.Runtime.WindowsRuntime
@@ -29,26 +30,14 @@ public final class WindowsMediaClient {
                     } |
                     Select-Object -First 1
 
-                if ($null -eq $method) {
-                    throw 'AsTask metodu bulunamadı.'
-                }
-
                 $generic = $method.MakeGenericMethod($resultType)
                 $task = $generic.Invoke($null, @($operation))
-
                 return $task.GetAwaiter().GetResult()
             }
 
             $managerType = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType=WindowsRuntime]
 
-            $managerOperation = $managerType::RequestAsync()
-            $manager = Wait-WinRT $managerOperation $managerType
-
-            if ($null -eq $manager) {
-                Write-Output 'NO_MANAGER'
-                exit 0
-            }
-
+            $manager = Wait-WinRT $managerType::RequestAsync() $managerType
             $session = $manager.GetCurrentSession()
 
             if ($null -eq $session) {
@@ -58,11 +47,35 @@ public final class WindowsMediaClient {
 
             $propsType = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties, Windows.Media.Control, ContentType=WindowsRuntime]
 
-            $propsOperation = $session.TryGetMediaPropertiesAsync()
-            $props = Wait-WinRT $propsOperation $propsType
+            $props = Wait-WinRT $session.TryGetMediaPropertiesAsync() $propsType
 
             $playback = $session.GetPlaybackInfo()
             $timeline = $session.GetTimelineProperties()
+
+            $artwork = ''
+
+            try {
+                if ($null -ne $props.Thumbnail) {
+                    $stream = Wait-WinRT $props.Thumbnail.OpenReadAsync() ([Windows.Storage.Streams.IRandomAccessStreamWithContentType, Windows.Storage.Streams, ContentType=WindowsRuntime])
+
+                    if ($stream.Size -gt 0 -and $stream.Size -le 2097152) {
+                        $size = [uint32]$stream.Size
+                        $readerType = [Windows.Storage.Streams.DataReader, Windows.Storage.Streams, ContentType=WindowsRuntime]
+                        $reader = $readerType::new($stream.GetInputStreamAt(0))
+
+                        [void](Wait-WinRT $reader.LoadAsync($size) ([uint32]))
+
+                        $bytes = New-Object byte[] $size
+                        $reader.ReadBytes($bytes)
+
+                        $artwork = [Convert]::ToBase64String($bytes)
+
+                        $reader.Dispose()
+                    }
+                }
+            } catch {
+                $artwork = ''
+            }
 
             $result = @{
                 title = [string]$props.Title
@@ -72,6 +85,7 @@ public final class WindowsMediaClient {
                 playing = ($playback.PlaybackStatus.ToString() -eq 'Playing')
                 position = [math]::Max(0, [int]$timeline.Position.TotalSeconds)
                 duration = [math]::Max(0, [int]$timeline.EndTime.TotalSeconds)
+                artwork = $artwork
             }
 
             $json = ConvertTo-Json -InputObject $result -Compress -Depth 4
@@ -91,15 +105,15 @@ public final class WindowsMediaClient {
 
             try {
                 String encodedScript = Base64.getEncoder().encodeToString(
-                    SCRIPT.getBytes(StandardCharsets.UTF_16LE)
+                        SCRIPT.getBytes(StandardCharsets.UTF_16LE)
                 );
 
                 Process process = new ProcessBuilder(
-                    "powershell.exe",
-                    "-NoProfile",
-                    "-NonInteractive",
-                    "-EncodedCommand",
-                    encodedScript
+                        "powershell.exe",
+                        "-NoProfile",
+                        "-NonInteractive",
+                        "-EncodedCommand",
+                        encodedScript
                 ).redirectErrorStream(true).start();
 
                 boolean finished = process.waitFor(15, TimeUnit.SECONDS);
@@ -107,7 +121,7 @@ public final class WindowsMediaClient {
                 if (!finished) {
                     process.destroyForcibly();
                     throw new RuntimeException(
-                        "Windows medya isteği zaman aşımına uğradı."
+                            "Windows medya isteği zaman aşımına uğradı."
                     );
                 }
 
@@ -115,22 +129,20 @@ public final class WindowsMediaClient {
                 StringBuilder errors = new StringBuilder();
 
                 try (BufferedReader reader = new BufferedReader(
-                    new InputStreamReader(
-                        process.getInputStream(),
-                        StandardCharsets.UTF_8
-                    )
+                        new InputStreamReader(
+                                process.getInputStream(),
+                                StandardCharsets.UTF_8
+                        )
                 )) {
-
                     String line;
 
                     while ((line = reader.readLine()) != null) {
 
                         if (line.startsWith("MELODY_JSON:")) {
                             jsonLine = line.substring(
-                                "MELODY_JSON:".length()
+                                    "MELODY_JSON:".length()
                             ).trim();
-                        } else if (line.startsWith("MELODY_ERROR:")) {
-                            errors.append(line).append('\n');
+
                         } else if (!line.isBlank()) {
                             errors.append(line).append('\n');
                         }
@@ -147,7 +159,7 @@ public final class WindowsMediaClient {
                     }
 
                     throw new RuntimeException(
-                        "PowerShell JSON sonucu döndürmedi: " + errors
+                            "Medya JSON sonucu alınamadı: " + errors
                     );
                 }
 
@@ -155,8 +167,8 @@ public final class WindowsMediaClient {
 
             } catch (Exception e) {
                 throw new RuntimeException(
-                    "Windows medya bilgisi okunamadı: " + e.getMessage(),
-                    e
+                        "Windows medya bilgisi okunamadı: " + e.getMessage(),
+                        e
                 );
             }
         });
