@@ -2,10 +2,8 @@
 package com.melodyhud.client;
 
 import com.mojang.blaze3d.platform.NativeImage;
-
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
-import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.resources.ResourceLocation;
 
 import java.io.ByteArrayInputStream;
@@ -13,57 +11,74 @@ import java.util.Base64;
 
 public final class AlbumArtTexture {
 
-    private static final ResourceLocation TEXTURE =
-            new ResourceLocation("melodyhud", "album_art");
+    private static final ResourceLocation TEXTURE_LOCATION =
+            new ResourceLocation("dynamic", "melodyhud_album_art");
 
-    private static boolean registered = false;
     private static boolean available = false;
 
-    private AlbumArtTexture() {}
+    private AlbumArtTexture() {
+    }
 
     public static void update(String base64) {
 
-        Minecraft mc = Minecraft.getInstance();
+        Minecraft minecraft = Minecraft.getInstance();
+
+        if (minecraft == null) {
+            return;
+        }
 
         if (base64 == null || base64.isBlank()) {
-            available = false;
+            clear();
             return;
         }
 
         try {
-            byte[] bytes = Base64.getDecoder().decode(base64);
+            byte[] imageBytes = Base64.getDecoder().decode(base64);
+
+            if (imageBytes.length == 0 || imageBytes.length > 2097152) {
+                clear();
+                return;
+            }
 
             NativeImage image = NativeImage.read(
-                    new ByteArrayInputStream(bytes)
+                    new ByteArrayInputStream(imageBytes)
             );
 
             DynamicTexture texture = new DynamicTexture(image);
 
-            TextureManager manager = mc.getTextureManager();
+            minecraft.getTextureManager().release(TEXTURE_LOCATION);
 
-            if (registered) {
-                manager.release(TEXTURE);
-            }
+            minecraft.getTextureManager().register(
+                    "melodyhud_album_art",
+                    texture
+            );
 
-            manager.register(TEXTURE, texture);
-
-            registered = true;
             available = true;
 
         } catch (Exception e) {
+
             available = false;
 
             System.err.println(
-                    "MELODYHUD ALBUM ART ERROR: " + e.getMessage()
+                    "[MelodyHUD] Albüm kapağı yüklenemedi: "
+                            + e.getMessage()
             );
         }
     }
 
+    public static void clear() {
+        Minecraft.getInstance()
+                .getTextureManager()
+                .release(TEXTURE_LOCATION);
+
+        available = false;
+    }
+
     public static boolean isAvailable() {
-        return available && registered;
+        return available;
     }
 
     public static ResourceLocation getTextureLocation() {
-        return TEXTURE;
+        return TEXTURE_LOCATION;
     }
 }
