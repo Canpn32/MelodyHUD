@@ -36,30 +36,32 @@ public final class WindowsMediaClient {
             }
 
             $managerType = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType=WindowsRuntime]
-
             $manager = Wait-WinRT $managerType::RequestAsync() $managerType
+
             $session = $manager.GetCurrentSession()
 
             if ($null -eq $session) {
-                Write-Output 'NO_SESSION'
+                [Console]::Out.WriteLine("MELODY_STATUS:NO_SESSION")
                 exit 0
             }
 
             $propsType = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties, Windows.Media.Control, ContentType=WindowsRuntime]
-
             $props = Wait-WinRT $session.TryGetMediaPropertiesAsync() $propsType
 
             $playback = $session.GetPlaybackInfo()
             $timeline = $session.GetTimelineProperties()
 
             $artwork = ''
+            $artworkSize = 0
 
             try {
                 if ($null -ne $props.Thumbnail) {
-                    $stream = Wait-WinRT $props.Thumbnail.OpenReadAsync() ([Windows.Storage.Streams.IRandomAccessStreamWithContentType, Windows.Storage.Streams, ContentType=WindowsRuntime])
+                    $streamType = [Windows.Storage.Streams.IRandomAccessStreamWithContentType, Windows.Storage.Streams, ContentType=WindowsRuntime]
+                    $stream = Wait-WinRT $props.Thumbnail.OpenReadAsync() $streamType
 
                     if ($stream.Size -gt 0 -and $stream.Size -le 2097152) {
                         $size = [uint32]$stream.Size
+
                         $readerType = [Windows.Storage.Streams.DataReader, Windows.Storage.Streams, ContentType=WindowsRuntime]
                         $reader = $readerType::new($stream.GetInputStreamAt(0))
 
@@ -68,14 +70,18 @@ public final class WindowsMediaClient {
                         $bytes = New-Object byte[] $size
                         $reader.ReadBytes($bytes)
 
+                        $artworkSize = $bytes.Length
                         $artwork = [Convert]::ToBase64String($bytes)
 
                         $reader.Dispose()
                     }
                 }
             } catch {
+                [Console]::Error.WriteLine("MELODY_ARTWORK_ERROR:" + $_.Exception.Message)
                 $artwork = ''
             }
+
+            [Console]::Error.WriteLine("MELODY_ARTWORK_SIZE:" + $artworkSize)
 
             $result = @{
                 title = [string]$props.Title
@@ -97,7 +103,8 @@ public final class WindowsMediaClient {
         }
         """;
 
-    private WindowsMediaClient() {}
+    private WindowsMediaClient() {
+    }
 
     public static CompletableFuture<JsonObject> getCurrentlyPlaying() {
 
@@ -148,6 +155,10 @@ public final class WindowsMediaClient {
                         }
                     }
                 }
+
+                System.err.println(
+                        "[MelodyHUD] Windows medya tanılama:\n" + errors
+                );
 
                 if (process.exitValue() != 0) {
                     throw new RuntimeException(errors.toString());
