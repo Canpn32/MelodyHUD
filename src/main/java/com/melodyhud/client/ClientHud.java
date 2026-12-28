@@ -1,5 +1,4 @@
 
-
 package com.melodyhud.client;
 
 import com.google.gson.JsonObject;
@@ -28,6 +27,8 @@ public class ClientHud {
     private static boolean visible = true;
 
     private static volatile TrackInfo track = TrackInfo.demo();
+
+    private static volatile String errorMessage = "";
 
     private static final AtomicBoolean requesting =
             new AtomicBoolean(false);
@@ -81,48 +82,57 @@ public class ClientHud {
 
                             String message = cause.getMessage();
 
+                            if (message == null) {
+                                message = cause.getClass().getSimpleName();
+                            }
+
+                            final String finalMessage = message;
+
                             System.err.println(
                                     "MELODYHUD SPOTIFY ERROR: "
                                             + cause.getClass().getName()
                                             + " - "
-                                            + message
+                                            + finalMessage
                             );
 
-                            Minecraft.getInstance().execute(() ->
-                                    track = new TrackInfo(
-                                            "Spotify API Hatası",
-                                            message == null
-                                                    ? "Bilinmeyen hata"
-                                                    : message,
-                                            "",
-                                            0,
-                                            0,
-                                            false
-                                    )
-                            );
+                            Minecraft.getInstance().execute(() -> {
+                                errorMessage = finalMessage;
+
+                                track = new TrackInfo(
+                                        "Spotify API Hatası",
+                                        "Hata ayrıntıları aşağıda",
+                                        "",
+                                        0,
+                                        0,
+                                        false
+                                );
+                            });
 
                             return;
                         }
 
                         if (data == null) {
 
-                            Minecraft.getInstance().execute(() ->
-                                    track = new TrackInfo(
-                                            "Aktif müzik bulunamadı",
-                                            "Spotify'da müzik başlat",
-                                            "",
-                                            0,
-                                            0,
-                                            false
-                                    )
-                            );
+                            Minecraft.getInstance().execute(() -> {
+                                errorMessage = "";
+
+                                track = new TrackInfo(
+                                        "Aktif müzik bulunamadı",
+                                        "Spotify'da müzik başlat",
+                                        "",
+                                        0,
+                                        0,
+                                        false
+                                );
+                            });
 
                             return;
                         }
 
-                        Minecraft.getInstance().execute(() ->
-                                updateTrack(data)
-                        );
+                        Minecraft.getInstance().execute(() -> {
+                            errorMessage = "";
+                            updateTrack(data);
+                        });
 
                     } finally {
                         requesting.set(false);
@@ -213,9 +223,53 @@ public class ClientHud {
         }
 
         int x = 12;
-        int y = height - 66;
-        int w = 224;
-        int h = 54;
+        int y;
+        int w;
+        int h;
+
+        if (!errorMessage.isEmpty()) {
+
+            w = Math.min(360, width - 24);
+
+            String[] lines = wrap(errorMessage, 43);
+
+            h = 68 + lines.length * 11;
+            y = Math.max(8, height - h - 12);
+
+            g.fill(x, y, x + w, y + h, 0xE51A1A1E);
+            g.fill(x, y, x + 3, y + h, 0xFFFF465F);
+
+            g.drawString(
+                    Minecraft.getInstance().font,
+                    "Spotify API Hatası",
+                    x + 12,
+                    y + 9,
+                    0xFFFF8296,
+                    false
+            );
+
+            int lineY = y + 25;
+
+            for (String line : lines) {
+
+                g.drawString(
+                        Minecraft.getInstance().font,
+                        line,
+                        x + 12,
+                        lineY,
+                        0xFFFFFFFF,
+                        false
+                );
+
+                lineY += 11;
+            }
+
+            return;
+        }
+
+        w = 224;
+        h = 54;
+        y = height - 66;
 
         g.fill(x, y, x + w, y + h, 0xD91A1A1E);
         g.fill(x, y, x + 3, y + h, 0xFFFF6B83);
@@ -281,6 +335,39 @@ public class ClientHud {
         }
     }
 
+    private static String[] wrap(String text, int maxLength) {
+
+        if (text == null || text.isBlank()) {
+            return new String[]{"Bilinmeyen hata"};
+        }
+
+        java.util.List<String> lines = new java.util.ArrayList<>();
+
+        StringBuilder current = new StringBuilder();
+
+        for (String word : text.split("\\s+")) {
+
+            if (current.length() > 0
+                    && current.length() + word.length() + 1 > maxLength) {
+
+                lines.add(current.toString());
+                current.setLength(0);
+            }
+
+            if (current.length() > 0) {
+                current.append(" ");
+            }
+
+            current.append(word);
+        }
+
+        if (current.length() > 0) {
+            lines.add(current.toString());
+        }
+
+        return lines.toArray(new String[0]);
+    }
+
     private static String trim(String s, int max) {
 
         if (s == null) return "";
@@ -290,4 +377,3 @@ public class ClientHud {
                 : s.substring(0, max - 1) + "…";
     }
 }
-
