@@ -1,4 +1,5 @@
 
+
 package com.melodyhud.client;
 
 import com.google.gson.JsonObject;
@@ -15,7 +16,6 @@ import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 @Mod.EventBusSubscriber(
@@ -29,7 +29,8 @@ public class ClientHud {
 
     private static volatile TrackInfo track = TrackInfo.demo();
 
-    private static final AtomicBoolean requesting = new AtomicBoolean(false);
+    private static final AtomicBoolean requesting =
+            new AtomicBoolean(false);
 
     private static long lastRequest = 0;
 
@@ -55,19 +56,13 @@ public class ClientHud {
             }
         }
 
-        if (!SpotifyClient.isConnected()) {
-            return;
-        }
+        if (!SpotifyClient.isConnected()) return;
 
         long now = System.currentTimeMillis();
 
-        if (now - lastRequest < UPDATE_INTERVAL) {
-            return;
-        }
+        if (now - lastRequest < UPDATE_INTERVAL) return;
 
-        if (!requesting.compareAndSet(false, true)) {
-            return;
-        }
+        if (!requesting.compareAndSet(false, true)) return;
 
         lastRequest = now;
 
@@ -75,27 +70,59 @@ public class ClientHud {
                 .whenComplete((data, error) -> {
 
                     try {
+
                         if (error != null) {
+
+                            Throwable cause = error;
+
+                            while (cause.getCause() != null) {
+                                cause = cause.getCause();
+                            }
+
+                            String message = cause.getMessage();
+
                             System.err.println(
-                                    "MelodyHUD Spotify error: "
-                                            + error.getMessage()
+                                    "MELODYHUD SPOTIFY ERROR: "
+                                            + cause.getClass().getName()
+                                            + " - "
+                                            + message
                             );
+
+                            Minecraft.getInstance().execute(() ->
+                                    track = new TrackInfo(
+                                            "Spotify API Hatası",
+                                            message == null
+                                                    ? "Bilinmeyen hata"
+                                                    : message,
+                                            "",
+                                            0,
+                                            0,
+                                            false
+                                    )
+                            );
+
                             return;
                         }
 
                         if (data == null) {
-                            track = new TrackInfo(
-                                    "Şu anda çalmıyor",
-                                    "Spotify'da müzik başlat",
-                                    "",
-                                    0,
-                                    0,
-                                    false
+
+                            Minecraft.getInstance().execute(() ->
+                                    track = new TrackInfo(
+                                            "Aktif müzik bulunamadı",
+                                            "Spotify'da müzik başlat",
+                                            "",
+                                            0,
+                                            0,
+                                            false
+                                    )
                             );
+
                             return;
                         }
 
-                        updateTrack(data);
+                        Minecraft.getInstance().execute(() ->
+                                updateTrack(data)
+                        );
 
                     } finally {
                         requesting.set(false);
@@ -106,14 +133,16 @@ public class ClientHud {
     private static void updateTrack(JsonObject data) {
 
         if (!data.has("item") || data.get("item").isJsonNull()) {
+
             track = new TrackInfo(
-                    "Şu anda çalmıyor",
+                    "Aktif müzik bulunamadı",
                     "Spotify'da müzik başlat",
                     "",
                     0,
                     0,
                     false
             );
+
             return;
         }
 
