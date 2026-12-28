@@ -15,6 +15,7 @@ public final class WindowsMediaClient {
 
     private static final String SCRIPT = """
         $ErrorActionPreference = 'Stop'
+        [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
         try {
             Add-Type -AssemblyName System.Runtime.WindowsRuntime
@@ -28,8 +29,13 @@ public final class WindowsMediaClient {
                     } |
                     Select-Object -First 1
 
+                if ($null -eq $method) {
+                    throw 'AsTask metodu bulunamadı.'
+                }
+
                 $generic = $method.MakeGenericMethod($resultType)
                 $task = $generic.Invoke($null, @($operation))
+
                 return $task.GetAwaiter().GetResult()
             }
 
@@ -37,6 +43,11 @@ public final class WindowsMediaClient {
 
             $managerOperation = $managerType::RequestAsync()
             $manager = Wait-WinRT $managerOperation $managerType
+
+            if ($null -eq $manager) {
+                Write-Output 'NO_MANAGER'
+                exit 0
+            }
 
             $session = $manager.GetCurrentSession()
 
@@ -75,7 +86,9 @@ public final class WindowsMediaClient {
     private WindowsMediaClient() {}
 
     public static CompletableFuture<JsonObject> getCurrentlyPlaying() {
+
         return CompletableFuture.supplyAsync(() -> {
+
             try {
                 String encodedScript = Base64.getEncoder().encodeToString(
                     SCRIPT.getBytes(StandardCharsets.UTF_16LE)
@@ -93,20 +106,29 @@ public final class WindowsMediaClient {
 
                 if (!finished) {
                     process.destroyForcibly();
-                    throw new RuntimeException("Windows medya isteği zaman aşımına uğradı.");
+                    throw new RuntimeException(
+                        "Windows medya isteği zaman aşımına uğradı."
+                    );
                 }
 
                 String jsonLine = null;
                 StringBuilder errors = new StringBuilder();
 
                 try (BufferedReader reader = new BufferedReader(
-                    new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8)
+                    new InputStreamReader(
+                        process.getInputStream(),
+                        StandardCharsets.UTF_8
+                    )
                 )) {
+
                     String line;
 
                     while ((line = reader.readLine()) != null) {
+
                         if (line.startsWith("MELODY_JSON:")) {
-                            jsonLine = line.substring("MELODY_JSON:".length()).trim();
+                            jsonLine = line.substring(
+                                "MELODY_JSON:".length()
+                            ).trim();
                         } else if (line.startsWith("MELODY_ERROR:")) {
                             errors.append(line).append('\n');
                         } else if (!line.isBlank()) {
@@ -123,6 +145,7 @@ public final class WindowsMediaClient {
                     if (errors.toString().contains("NO_SESSION")) {
                         return null;
                     }
+
                     throw new RuntimeException(
                         "PowerShell JSON sonucu döndürmedi: " + errors
                     );
