@@ -1,13 +1,12 @@
 
 package com.melodyhud.client;
 
-import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.platform.NativeImage;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.client.renderer.texture.NativeImage;
 
 import java.io.ByteArrayInputStream;
 import java.util.Base64;
@@ -25,8 +24,6 @@ public final class AlbumArtTexture {
     public static void update(String base64) {
 
         Minecraft mc = Minecraft.getInstance();
-
-        if (mc == null) return;
 
         if (base64 == null || base64.isBlank()) {
             available = false;
@@ -55,6 +52,7 @@ public final class AlbumArtTexture {
 
         } catch (Exception e) {
             available = false;
+
             System.err.println(
                     "MELODYHUD ALBUM ART ERROR: " + e.getMessage()
             );
