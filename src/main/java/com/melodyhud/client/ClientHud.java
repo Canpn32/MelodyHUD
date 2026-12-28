@@ -57,8 +57,6 @@ public class ClientHud {
             }
         }
 
-        if (!SpotifyClient.isConnected()) return;
-
         long now = System.currentTimeMillis();
 
         if (now - lastRequest < UPDATE_INTERVAL) return;
@@ -67,7 +65,7 @@ public class ClientHud {
 
         lastRequest = now;
 
-        SpotifyClient.getCurrentlyPlaying()
+        WindowsMediaClient.getCurrentlyPlaying()
                 .whenComplete((data, error) -> {
 
                     try {
@@ -89,9 +87,7 @@ public class ClientHud {
                             final String finalMessage = message;
 
                             System.err.println(
-                                    "MELODYHUD SPOTIFY ERROR: "
-                                            + cause.getClass().getName()
-                                            + " - "
+                                    "MELODYHUD WINDOWS MEDIA ERROR: "
                                             + finalMessage
                             );
 
@@ -99,8 +95,8 @@ public class ClientHud {
                                 errorMessage = finalMessage;
 
                                 track = new TrackInfo(
-                                        "Spotify API Hatası",
-                                        "Hata ayrıntıları aşağıda",
+                                        "Medya bağlantı hatası",
+                                        "Windows medya sistemi",
                                         "",
                                         0,
                                         0,
@@ -118,7 +114,7 @@ public class ClientHud {
 
                                 track = new TrackInfo(
                                         "Aktif müzik bulunamadı",
-                                        "Spotify'da müzik başlat",
+                                        "Bir müzik başlat",
                                         "",
                                         0,
                                         0,
@@ -142,68 +138,51 @@ public class ClientHud {
 
     private static void updateTrack(JsonObject data) {
 
-        if (!data.has("item") || data.get("item").isJsonNull()) {
+        String title = getString(data, "title", "Bilinmeyen şarkı");
+        String artist = getString(data, "artist", "Bilinmeyen sanatçı");
+        String album = getString(data, "album", "");
 
-            track = new TrackInfo(
-                    "Aktif müzik bulunamadı",
-                    "Spotify'da müzik başlat",
-                    "",
-                    0,
-                    0,
-                    false
-            );
+        int position = getInt(data, "position", 0);
+        int duration = getInt(data, "duration", 0);
 
-            return;
-        }
-
-        JsonObject item = data.getAsJsonObject("item");
-
-        String title = item.has("name")
-                ? item.get("name").getAsString()
-                : "Bilinmeyen şarkı";
-
-        StringBuilder artists = new StringBuilder();
-
-        if (item.has("artists") && item.get("artists").isJsonArray()) {
-
-            for (var artist : item.getAsJsonArray("artists")) {
-
-                if (artists.length() > 0) {
-                    artists.append(", ");
-                }
-
-                artists.append(
-                        artist.getAsJsonObject()
-                                .get("name")
-                                .getAsString()
-                );
-            }
-        }
-
-        String artist = artists.length() > 0
-                ? artists.toString()
-                : "Bilinmeyen sanatçı";
-
-        int duration = item.has("duration_ms")
-                ? item.get("duration_ms").getAsInt() / 1000
-                : 0;
-
-        int progress = data.has("progress_ms")
-                && !data.get("progress_ms").isJsonNull()
-                ? data.get("progress_ms").getAsInt() / 1000
-                : 0;
-
-        boolean playing = data.has("is_playing")
-                && data.get("is_playing").getAsBoolean();
+        boolean playing = data.has("playing")
+                && data.get("playing").getAsBoolean();
 
         track = new TrackInfo(
                 title,
                 artist,
-                "",
-                progress,
+                album,
+                position,
                 duration,
                 playing
         );
+    }
+
+    private static String getString(
+            JsonObject data,
+            String key,
+            String fallback
+    ) {
+        if (data.has(key) && !data.get(key).isJsonNull()) {
+            return data.get(key).getAsString();
+        }
+
+        return fallback;
+    }
+
+    private static int getInt(
+            JsonObject data,
+            String key,
+            int fallback
+    ) {
+        try {
+            if (data.has(key) && !data.get(key).isJsonNull()) {
+                return Math.max(0, data.get(key).getAsInt());
+            }
+        } catch (Exception ignored) {
+        }
+
+        return fallback;
     }
 
     public static void toggleVisible() {
@@ -224,16 +203,14 @@ public class ClientHud {
 
         int x = 12;
         int y;
-        int w;
-        int h;
 
         if (!errorMessage.isEmpty()) {
 
-            w = Math.min(360, width - 24);
+            int w = Math.min(360, width - 24);
 
             String[] lines = wrap(errorMessage, 43);
 
-            h = 68 + lines.length * 11;
+            int h = 68 + lines.length * 11;
             y = Math.max(8, height - h - 12);
 
             g.fill(x, y, x + w, y + h, 0xE51A1A1E);
@@ -241,7 +218,7 @@ public class ClientHud {
 
             g.drawString(
                     Minecraft.getInstance().font,
-                    "Spotify API Hatası",
+                    "Windows Medya Hatası",
                     x + 12,
                     y + 9,
                     0xFFFF8296,
@@ -251,7 +228,6 @@ public class ClientHud {
             int lineY = y + 25;
 
             for (String line : lines) {
-
                 g.drawString(
                         Minecraft.getInstance().font,
                         line,
@@ -267,44 +243,65 @@ public class ClientHud {
             return;
         }
 
-        w = 224;
-        h = 54;
-        y = height - 66;
+        int w = 240;
+        int h = 65;
 
-        g.fill(x, y, x + w, y + h, 0xD91A1A1E);
+        y = height - h - 12;
+
+        g.fill(x, y, x + w, y + h, 0xE51A1A1E);
         g.fill(x, y, x + 3, y + h, 0xFFFF6B83);
-        g.fill(x + 12, y + 11, x + 48, y + 47, 0xFF34343B);
+
+        g.fill(
+                x + 12,
+                y + 13,
+                x + 48,
+                y + 49,
+                0xFF34343B
+        );
 
         g.drawString(
                 Minecraft.getInstance().font,
                 "♫",
                 x + 24,
-                y + 24,
+                y + 25,
                 0xFFFF8296,
                 false
         );
 
         g.drawString(
                 Minecraft.getInstance().font,
-                trim(track.title(), 23),
+                trim(track.title(), 27),
                 x + 57,
-                y + 12,
+                y + 9,
                 0xFFFFFFFF,
                 false
         );
 
         g.drawString(
                 Minecraft.getInstance().font,
-                trim(track.artist(), 25),
+                trim(track.artist(), 27),
                 x + 57,
-                y + 25,
+                y + 22,
                 0xFFB9B9C2,
                 false
         );
 
+        String status = track.playing()
+                ? "ÇALIYOR"
+                : "DURAKLATILDI";
+
+        g.drawString(
+                Minecraft.getInstance().font,
+                status,
+                x + 57,
+                y + 35,
+                track.playing() ? 0xFFFF8296 : 0xFFAAAAAA,
+                false
+        );
+
         int barX = x + 57;
-        int barY = y + 43;
-        int barW = 154;
+        int barY = y + 54;
+        int barW = 170;
 
         g.fill(
                 barX,
