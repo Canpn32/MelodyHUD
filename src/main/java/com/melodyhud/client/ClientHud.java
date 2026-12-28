@@ -1,15 +1,22 @@
 
 package com.melodyhud.client;
 
+import com.google.gson.JsonObject;
 import com.melodyhud.MelodyHUD;
+
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+
 import net.minecraftforge.client.event.RegisterGuiOverlaysEvent;
 import net.minecraftforge.client.gui.overlay.ForgeGui;
 import net.minecraftforge.client.gui.overlay.IGuiOverlay;
+
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
+
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 @Mod.EventBusSubscriber(
         modid = MelodyHUD.MOD_ID,
@@ -19,7 +26,14 @@ import net.minecraftforge.fml.common.Mod;
 public class ClientHud {
 
     private static boolean visible = true;
-    private static TrackInfo track = TrackInfo.demo();
+
+    private static volatile TrackInfo track = TrackInfo.demo();
+
+    private static final AtomicBoolean requesting = new AtomicBoolean(false);
+
+    private static long lastRequest = 0;
+
+    private static final long UPDATE_INTERVAL = 2000;
 
     private static final IGuiOverlay OVERLAY = ClientHud::render;
 
@@ -30,6 +44,7 @@ public class ClientHud {
 
     @SubscribeEvent
     public void onClientTick(TickEvent.ClientTickEvent event) {
+
         if (event.phase != TickEvent.Phase.END) return;
 
         Minecraft mc = Minecraft.getInstance();
@@ -39,6 +54,117 @@ public class ClientHud {
                 mc.setScreen(new SpotifyScreen());
             }
         }
+
+        if (!SpotifyClient.isConnected()) {
+            return;
+        }
+
+        long now = System.currentTimeMillis();
+
+        if (now - lastRequest < UPDATE_INTERVAL) {
+            return;
+        }
+
+        if (!requesting.compareAndSet(false, true)) {
+            return;
+        }
+
+        lastRequest = now;
+
+        SpotifyClient.getCurrentlyPlaying()
+                .whenComplete((data, error) -> {
+
+                    try {
+                        if (error != null) {
+                            System.err.println(
+                                    "MelodyHUD Spotify error: "
+                                            + error.getMessage()
+                            );
+                            return;
+                        }
+
+                        if (data == null) {
+                            track = new TrackInfo(
+                                    "Şu anda çalmıyor",
+                                    "Spotify'da müzik başlat",
+                                    "",
+                                    0,
+                                    0,
+                                    false
+                            );
+                            return;
+                        }
+
+                        updateTrack(data);
+
+                    } finally {
+                        requesting.set(false);
+                    }
+                });
+    }
+
+    private static void updateTrack(JsonObject data) {
+
+        if (!data.has("item") || data.get("item").isJsonNull()) {
+            track = new TrackInfo(
+                    "Şu anda çalmıyor",
+                    "Spotify'da müzik başlat",
+                    "",
+                    0,
+                    0,
+                    false
+            );
+            return;
+        }
+
+        JsonObject item = data.getAsJsonObject("item");
+
+        String title = item.has("name")
+                ? item.get("name").getAsString()
+                : "Bilinmeyen şarkı";
+
+        StringBuilder artists = new StringBuilder();
+
+        if (item.has("artists") && item.get("artists").isJsonArray()) {
+
+            for (var artist : item.getAsJsonArray("artists")) {
+
+                if (artists.length() > 0) {
+                    artists.append(", ");
+                }
+
+                artists.append(
+                        artist.getAsJsonObject()
+                                .get("name")
+                                .getAsString()
+                );
+            }
+        }
+
+        String artist = artists.length() > 0
+                ? artists.toString()
+                : "Bilinmeyen sanatçı";
+
+        int duration = item.has("duration_ms")
+                ? item.get("duration_ms").getAsInt() / 1000
+                : 0;
+
+        int progress = data.has("progress_ms")
+                && !data.get("progress_ms").isJsonNull()
+                ? data.get("progress_ms").getAsInt() / 1000
+                : 0;
+
+        boolean playing = data.has("is_playing")
+                && data.get("is_playing").getAsBoolean();
+
+        track = new TrackInfo(
+                title,
+                artist,
+                "",
+                progress,
+                duration,
+                playing
+        );
     }
 
     public static void toggleVisible() {
@@ -52,7 +178,10 @@ public class ClientHud {
             int width,
             int height
     ) {
-        if (!visible || Minecraft.getInstance().options.hideGui) return;
+
+        if (!visible || Minecraft.getInstance().options.hideGui) {
+            return;
+        }
 
         int x = 12;
         int y = height - 66;
@@ -94,9 +223,16 @@ public class ClientHud {
         int barY = y + 43;
         int barW = 154;
 
-        g.fill(barX, barY, barX + barW, barY + 2, 0xFF55555D);
+        g.fill(
+                barX,
+                barY,
+                barX + barW,
+                barY + 2,
+                0xFF55555D
+        );
 
         if (track.durationSeconds() > 0) {
+
             int filled = Math.max(
                     0,
                     Math.min(
@@ -117,9 +253,12 @@ public class ClientHud {
     }
 
     private static String trim(String s, int max) {
+
         if (s == null) return "";
+
         return s.length() <= max
                 ? s
                 : s.substring(0, max - 1) + "…";
     }
 }
+
