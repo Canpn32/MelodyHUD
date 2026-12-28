@@ -11,8 +11,11 @@ import java.util.Base64;
 
 public final class AlbumArtTexture {
 
+    private static final String TEXTURE_NAME = "melodyhud_album_art";
+
+    // TextureManager.register(String, ...) varsayılan minecraft namespace'ini kullanır.
     private static final ResourceLocation TEXTURE_LOCATION =
-            new ResourceLocation("dynamic", "melodyhud_album_art");
+            new ResourceLocation("minecraft", TEXTURE_NAME);
 
     private static boolean available = false;
 
@@ -20,7 +23,6 @@ public final class AlbumArtTexture {
     }
 
     public static void update(String base64) {
-
         Minecraft minecraft = Minecraft.getInstance();
 
         if (minecraft == null) {
@@ -35,7 +37,7 @@ public final class AlbumArtTexture {
         try {
             byte[] imageBytes = Base64.getDecoder().decode(base64);
 
-            if (imageBytes.length == 0 || imageBytes.length > 2097152) {
+            if (imageBytes.length == 0 || imageBytes.length > 2_097_152) {
                 clear();
                 return;
             }
@@ -46,30 +48,39 @@ public final class AlbumArtTexture {
 
             DynamicTexture texture = new DynamicTexture(image);
 
+            // Önce eski dokuyu kaldır.
             minecraft.getTextureManager().release(TEXTURE_LOCATION);
 
-            minecraft.getTextureManager().register(
-                    "melodyhud_album_art",
-                    texture
-            );
+            // Aynı ResourceLocation ile yeni dokuyu kaydet.
+            minecraft.getTextureManager().register(TEXTURE_NAME, texture);
 
             available = true;
 
-        } catch (Exception e) {
+            System.out.println(
+                    "[MelodyHUD] Albüm kapağı yüklendi. Boyut: "
+                            + imageBytes.length + " byte"
+            );
 
+        } catch (Exception e) {
             available = false;
+
+            minecraft.getTextureManager().release(TEXTURE_LOCATION);
 
             System.err.println(
                     "[MelodyHUD] Albüm kapağı yüklenemedi: "
                             + e.getMessage()
             );
+
+            e.printStackTrace();
         }
     }
 
     public static void clear() {
-        Minecraft.getInstance()
-                .getTextureManager()
-                .release(TEXTURE_LOCATION);
+        Minecraft minecraft = Minecraft.getInstance();
+
+        if (minecraft != null) {
+            minecraft.getTextureManager().release(TEXTURE_LOCATION);
+        }
 
         available = false;
     }
