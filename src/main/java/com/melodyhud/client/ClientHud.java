@@ -37,6 +37,8 @@ public class ClientHud {
 
     private static final long UPDATE_INTERVAL = 2000;
 
+    private static String lastArtwork = "";
+
     private static final IGuiOverlay OVERLAY = ClientHud::render;
 
     @SubscribeEvent
@@ -111,6 +113,8 @@ public class ClientHud {
 
                             Minecraft.getInstance().execute(() -> {
                                 errorMessage = "";
+                                lastArtwork = "";
+                                AlbumArtTexture.update("");
 
                                 track = new TrackInfo(
                                         "Aktif müzik bulunamadı",
@@ -147,6 +151,13 @@ public class ClientHud {
 
         boolean playing = data.has("playing")
                 && data.get("playing").getAsBoolean();
+
+        String artwork = getString(data, "artwork", "");
+
+        if (!artwork.equals(lastArtwork)) {
+            lastArtwork = artwork;
+            AlbumArtTexture.update(artwork);
+        }
 
         track = new TrackInfo(
                 title,
@@ -259,14 +270,31 @@ public class ClientHud {
                 0xFF34343B
         );
 
-        g.drawString(
-                Minecraft.getInstance().font,
-                "♫",
-                x + 24,
-                y + 25,
-                0xFFFF8296,
-                false
-        );
+        if (AlbumArtTexture.isAvailable()) {
+
+            g.blit(
+                    AlbumArtTexture.getTextureLocation(),
+                    x + 12,
+                    y + 13,
+                    0,
+                    0,
+                    36,
+                    36,
+                    36,
+                    36
+            );
+
+        } else {
+
+            g.drawString(
+                    Minecraft.getInstance().font,
+                    "♫",
+                    x + 24,
+                    y + 25,
+                    0xFFFF8296,
+                    false
+            );
+        }
 
         g.drawString(
                 Minecraft.getInstance().font,
