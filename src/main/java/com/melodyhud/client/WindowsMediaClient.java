@@ -28,25 +28,15 @@ public final class WindowsMediaClient {
                     } |
                     Select-Object -First 1
 
-                if ($null -eq $method) {
-                    throw 'AsTask metodu bulunamadi.'
-                }
-
                 $generic = $method.MakeGenericMethod($resultType)
                 $task = $generic.Invoke($null, @($operation))
-
                 return $task.GetAwaiter().GetResult()
             }
 
             $managerType = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType=WindowsRuntime]
 
-            $operation = $managerType::RequestAsync()
-            $manager = Wait-WinRT $operation $managerType
-
-            if ($null -eq $manager) {
-                Write-Output 'NO_MANAGER'
-                exit 0
-            }
+            $managerOperation = $managerType::RequestAsync()
+            $manager = Wait-WinRT $managerOperation $managerType
 
             $session = $manager.GetCurrentSession()
 
@@ -73,10 +63,11 @@ public final class WindowsMediaClient {
                 duration = [math]::Max(0, [int]$timeline.EndTime.TotalSeconds)
             }
 
-            ConvertTo-Json -InputObject $result -Compress -Depth 4
+            $json = ConvertTo-Json -InputObject $result -Compress -Depth 4
+            [Console]::Out.WriteLine("MELODY_JSON:" + $json)
 
         } catch {
-            [Console]::Error.WriteLine($_.Exception.ToString())
+            [Console]::Error.WriteLine("MELODY_ERROR:" + $_.Exception.ToString())
             exit 1
         }
         """;
@@ -84,9 +75,7 @@ public final class WindowsMediaClient {
     private WindowsMediaClient() {}
 
     public static CompletableFuture<JsonObject> getCurrentlyPlaying() {
-
         return CompletableFuture.supplyAsync(() -> {
-
             try {
                 String encodedScript = Base64.getEncoder().encodeToString(
                     SCRIPT.getBytes(StandardCharsets.UTF_16LE)
@@ -104,43 +93,46 @@ public final class WindowsMediaClient {
 
                 if (!finished) {
                     process.destroyForcibly();
-                    throw new RuntimeException(
-                        "Windows medya istegi zaman asimina ugradi."
-                    );
+                    throw new RuntimeException("Windows medya isteği zaman aşımına uğradı.");
                 }
 
-                StringBuilder output = new StringBuilder();
+                String jsonLine = null;
+                StringBuilder errors = new StringBuilder();
 
                 try (BufferedReader reader = new BufferedReader(
-                    new InputStreamReader(
-                        process.getInputStream(),
-                        StandardCharsets.UTF_8
-                    )
+                    new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8)
                 )) {
                     String line;
 
                     while ((line = reader.readLine()) != null) {
-                        output.append(line).append('\n');
+                        if (line.startsWith("MELODY_JSON:")) {
+                            jsonLine = line.substring("MELODY_JSON:".length()).trim();
+                        } else if (line.startsWith("MELODY_ERROR:")) {
+                            errors.append(line).append('\n');
+                        } else if (!line.isBlank()) {
+                            errors.append(line).append('\n');
+                        }
                     }
                 }
 
-                String result = output.toString().trim();
-
                 if (process.exitValue() != 0) {
-                    throw new RuntimeException(result);
+                    throw new RuntimeException(errors.toString());
                 }
 
-                if (result.isBlank()
-                    || result.equals("NO_SESSION")
-                    || result.equals("NO_MANAGER")) {
-                    return null;
+                if (jsonLine == null || jsonLine.isBlank()) {
+                    if (errors.toString().contains("NO_SESSION")) {
+                        return null;
+                    }
+                    throw new RuntimeException(
+                        "PowerShell JSON sonucu döndürmedi: " + errors
+                    );
                 }
 
-                return JsonParser.parseString(result).getAsJsonObject();
+                return JsonParser.parseString(jsonLine).getAsJsonObject();
 
             } catch (Exception e) {
                 throw new RuntimeException(
-                    "Windows medya bilgisi okunamadi: " + e.getMessage(),
+                    "Windows medya bilgisi okunamadı: " + e.getMessage(),
                     e
                 );
             }
