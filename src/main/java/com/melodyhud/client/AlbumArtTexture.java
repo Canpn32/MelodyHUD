@@ -13,9 +13,8 @@ public final class AlbumArtTexture {
 
     private static final String TEXTURE_NAME = "melodyhud_album_art";
 
-    // TextureManager.register(String, ...) varsayılan minecraft namespace'ini kullanır.
-    private static final ResourceLocation TEXTURE_LOCATION =
-            new ResourceLocation("minecraft", TEXTURE_NAME);
+    private static ResourceLocation textureLocation =
+            new ResourceLocation("dynamic", TEXTURE_NAME);
 
     private static boolean available = false;
 
@@ -24,10 +23,6 @@ public final class AlbumArtTexture {
 
     public static void update(String base64) {
         Minecraft minecraft = Minecraft.getInstance();
-
-        if (minecraft == null) {
-            return;
-        }
 
         if (base64 == null || base64.isBlank()) {
             clear();
@@ -48,27 +43,23 @@ public final class AlbumArtTexture {
 
             DynamicTexture texture = new DynamicTexture(image);
 
-            // Önce eski dokuyu kaldır.
-            minecraft.getTextureManager().release(TEXTURE_LOCATION);
+            minecraft.getTextureManager().release(textureLocation);
 
-            // Aynı ResourceLocation ile yeni dokuyu kaydet.
-            minecraft.getTextureManager().register(TEXTURE_NAME, texture);
+            textureLocation = minecraft.getTextureManager()
+                    .register(TEXTURE_NAME, texture);
 
             available = true;
 
             System.out.println(
-                    "[MelodyHUD] Albüm kapağı yüklendi. Boyut: "
-                            + imageBytes.length + " byte"
+                    "[MelodyHUD] Albüm kapağı yüklendi: "
+                            + image.getWidth() + "x" + image.getHeight()
             );
 
         } catch (Exception e) {
-            available = false;
-
-            minecraft.getTextureManager().release(TEXTURE_LOCATION);
+            clear();
 
             System.err.println(
-                    "[MelodyHUD] Albüm kapağı yüklenemedi: "
-                            + e.getMessage()
+                    "[MelodyHUD] Albüm kapağı hatası: " + e.getMessage()
             );
 
             e.printStackTrace();
@@ -78,10 +69,7 @@ public final class AlbumArtTexture {
     public static void clear() {
         Minecraft minecraft = Minecraft.getInstance();
 
-        if (minecraft != null) {
-            minecraft.getTextureManager().release(TEXTURE_LOCATION);
-        }
-
+        minecraft.getTextureManager().release(textureLocation);
         available = false;
     }
 
@@ -90,6 +78,6 @@ public final class AlbumArtTexture {
     }
 
     public static ResourceLocation getTextureLocation() {
-        return TEXTURE_LOCATION;
+        return textureLocation;
     }
 }
