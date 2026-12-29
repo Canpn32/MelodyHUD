@@ -34,7 +34,6 @@ public class ClientHud {
     private static long lastRequest = 0;
     private static final long UPDATE_INTERVAL = 2000;
 
-    // Plak dönüş açısı
     private static float vinylRotation = 0.0F;
     private static long lastRotationTime = -1;
 
@@ -63,18 +62,21 @@ public class ClientHud {
             }
         }
 
-        // Plak yalnızca müzik çalarken döner.
         long currentTime = System.nanoTime();
 
         if (lastRotationTime < 0) {
             lastRotationTime = currentTime;
         }
 
-        float deltaSeconds = (currentTime - lastRotationTime) / 1_000_000_000.0F;
+        float deltaSeconds =
+                (currentTime - lastRotationTime) / 1_000_000_000.0F;
+
         lastRotationTime = currentTime;
 
+        // Plak sadece müzik çalarken döner.
         if (track.playing()) {
-            vinylRotation = (vinylRotation + deltaSeconds * 90.0F) % 360.0F;
+            vinylRotation =
+                    (vinylRotation + deltaSeconds * 90.0F) % 360.0F;
         }
 
         long now = System.currentTimeMillis();
@@ -261,11 +263,14 @@ public class ClientHud {
         int h = 65;
         int y = height - h - 12;
 
-        // HUD arka planı
+        // Ana HUD
         g.fill(x, y, x + w, y + h, 0xE51A1A1E);
         g.fill(x, y, x + 3, y + h, 0xFFFF6B83);
 
-        // Dönen plak
+        // Pikap gövdesi ve sabit parçalar
+        drawTurntable(g, x + 12, y + 13);
+
+        // Yalnızca plak döner
         g.pose().pushPose();
 
         g.pose().translate(x + 30, y + 31, 0);
@@ -273,7 +278,7 @@ public class ClientHud {
                 Axis.ZP.rotationDegrees(vinylRotation)
         );
 
-        drawVinyl(g, -18, -18);
+        drawVinyl(g, -15, -15);
 
         g.pose().popPose();
 
@@ -316,7 +321,13 @@ public class ClientHud {
         int barY = y + 54;
         int barW = 170;
 
-        g.fill(barX, barY, barX + barW, barY + 2, 0xFF55555D);
+        g.fill(
+                barX,
+                barY,
+                barX + barW,
+                barY + 2,
+                0xFF55555D
+        );
 
         if (track.durationSeconds() > 0) {
 
@@ -339,41 +350,89 @@ public class ClientHud {
         }
     }
 
-    private static void drawVinyl(GuiGraphics g, int x, int y) {
+    // Sabit pikap gövdesi, tabla çerçevesi ve kol.
+    private static void drawTurntable(
+            GuiGraphics g,
+            int x,
+            int y
+    ) {
 
-        // Dairesel plak
-        g.fill(x + 14, y,      x + 22, y + 2, 0xFF292932);
-        g.fill(x + 10, y + 2,  x + 26, y + 4, 0xFF202027);
-        g.fill(x + 7,  y + 4,  x + 29, y + 6, 0xFF202027);
-        g.fill(x + 5,  y + 6,  x + 31, y + 8, 0xFF19191F);
-        g.fill(x + 3,  y + 8,  x + 33, y + 10, 0xFF19191F);
-        g.fill(x + 2,  y + 10, x + 34, y + 12, 0xFF17171D);
-        g.fill(x + 1,  y + 12, x + 35, y + 24, 0xFF17171D);
-        g.fill(x + 2,  y + 24, x + 34, y + 26, 0xFF17171D);
-        g.fill(x + 3,  y + 26, x + 33, y + 28, 0xFF19191F);
-        g.fill(x + 5,  y + 28, x + 31, y + 30, 0xFF19191F);
-        g.fill(x + 7,  y + 30, x + 29, y + 32, 0xFF202027);
-        g.fill(x + 10, y + 32, x + 26, y + 34, 0xFF202027);
-        g.fill(x + 14, y + 34, x + 22, y + 36, 0xFF292932);
+        // Pikap kasası
+        g.fill(x, y + 2, x + 36, y + 34, 0xFF09090D);
+        g.fill(x + 1, y + 1, x + 35, y + 33, 0xFF34343D);
+        g.fill(x + 2, y + 2, x + 34, y + 32, 0xFF222229);
+
+        // Alt kenar ve gövde parlaklığı
+        g.fill(x + 2, y + 32, x + 34, y + 34, 0xFF111116);
+        g.fill(x + 3, y + 2, x + 33, y + 3, 0xFF555560);
+
+        // Tabla dış halkası
+        g.fill(x + 2, y + 3, x + 33, y + 32, 0xFF111116);
+        g.fill(x + 3, y + 4, x + 32, y + 31, 0xFF555560);
+        g.fill(x + 4, y + 5, x + 31, y + 30, 0xFF202027);
+
+        // Pikap kolunun dayanağı
+        g.fill(x + 29, y + 3, x + 34, y + 8, 0xFF777782);
+        g.fill(x + 30, y + 4, x + 33, y + 7, 0xFF292932);
+        g.fill(x + 31, y + 5, x + 32, y + 6, 0xFFB9B9C2);
+
+        // Metal kol
+        g.fill(x + 29, y + 7, x + 30, y + 8, 0xFFB9B9C2);
+        g.fill(x + 28, y + 8, x + 29, y + 9, 0xFFB9B9C2);
+        g.fill(x + 27, y + 9, x + 28, y + 10, 0xFFB9B9C2);
+        g.fill(x + 26, y + 10, x + 27, y + 11, 0xFFB9B9C2);
+        g.fill(x + 25, y + 11, x + 26, y + 12, 0xFFB9B9C2);
+        g.fill(x + 24, y + 12, x + 25, y + 13, 0xFFB9B9C2);
+
+        // İğne başlığı
+        g.fill(x + 22, y + 12, x + 25, y + 14, 0xFFFF8296);
+        g.fill(x + 22, y + 14, x + 24, y + 15, 0xFFCE456B);
+
+        // Küçük kontrol düğmesi
+        g.fill(x + 3, y + 27, x + 6, y + 30, 0xFF777782);
+        g.fill(x + 4, y + 28, x + 5, y + 29, 0xFFFF6B83);
+    }
+
+    // Dönen plak.
+    private static void drawVinyl(
+            GuiGraphics g,
+            int x,
+            int y
+    ) {
+
+        // Dairesel plak gövdesi
+        g.fill(x + 12, y,      x + 18, y + 1, 0xFF393943);
+        g.fill(x + 8,  y + 1,  x + 22, y + 3, 0xFF17171D);
+        g.fill(x + 5,  y + 3,  x + 25, y + 5, 0xFF17171D);
+        g.fill(x + 3,  y + 5,  x + 27, y + 8, 0xFF17171D);
+        g.fill(x + 2,  y + 8,  x + 28, y + 10, 0xFF17171D);
+        g.fill(x + 1,  y + 10, x + 29, y + 20, 0xFF17171D);
+        g.fill(x + 2,  y + 20, x + 28, y + 22, 0xFF17171D);
+        g.fill(x + 3,  y + 22, x + 27, y + 25, 0xFF17171D);
+        g.fill(x + 5,  y + 25, x + 25, y + 27, 0xFF17171D);
+        g.fill(x + 8,  y + 27, x + 22, y + 29, 0xFF17171D);
+        g.fill(x + 12, y + 29, x + 18, y + 30, 0xFF393943);
 
         // Plak kanalları
-        g.fill(x + 10, y + 5, x + 26, y + 6, 0xFF44444E);
-        g.fill(x + 6, y + 9, x + 30, y + 10, 0xFF393943);
-        g.fill(x + 4, y + 12, x + 32, y + 13, 0xFF34343D);
-        g.fill(x + 3, y + 23, x + 33, y + 24, 0xFF34343D);
-        g.fill(x + 6, y + 26, x + 30, y + 27, 0xFF393943);
-        g.fill(x + 10, y + 29, x + 26, y + 30, 0xFF44444E);
+        g.fill(x + 8, y + 4, x + 22, y + 5, 0xFF44444E);
+        g.fill(x + 5, y + 8, x + 25, y + 9, 0xFF34343D);
+        g.fill(x + 3, y + 11, x + 27, y + 12, 0xFF34343D);
+        g.fill(x + 3, y + 19, x + 27, y + 20, 0xFF34343D);
+        g.fill(x + 5, y + 22, x + 25, y + 23, 0xFF34343D);
+        g.fill(x + 8, y + 25, x + 22, y + 26, 0xFF44444E);
 
-        // Pembe etiket
-        g.fill(x + 14, y + 12, x + 22, y + 24, 0xFFFF6B83);
-        g.fill(x + 12, y + 14, x + 24, y + 22, 0xFFFF8296);
+        // Pembe plak etiketi
+        g.fill(x + 12, y + 10, x + 18, y + 20, 0xFFFF6B83);
+        g.fill(x + 10, y + 12, x + 20, y + 18, 0xFFFF8296);
 
-        // Merkez halkası ve delik
-        g.fill(x + 15, y + 15, x + 21, y + 21, 0xFFCE456B);
-        g.fill(x + 17, y + 17, x + 19, y + 19, 0xFF17171D);
+        // Etiket halkası
+        g.fill(x + 13, y + 13, x + 17, y + 17, 0xFFCE456B);
+
+        // Merkez deliği
+        g.fill(x + 14, y + 14, x + 16, y + 16, 0xFF17171D);
 
         // Işık yansıması
-        g.fill(x + 9, y + 10, x + 13, y + 11, 0xFF777782);
+        g.fill(x + 6, y + 9, x + 10, y + 10, 0xFF777782);
     }
 
     private static String[] wrap(String text, int maxLength) {
