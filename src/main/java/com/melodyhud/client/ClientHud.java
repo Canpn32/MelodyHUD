@@ -25,9 +25,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public class ClientHud {
 
     private static boolean visible = true;
-
     private static volatile TrackInfo track = TrackInfo.demo();
-
     private static volatile String errorMessage = "";
 
     private static final AtomicBoolean requesting =
@@ -37,10 +35,7 @@ public class ClientHud {
             new AtomicBoolean(false);
 
     private static long lastRequest = 0;
-
     private static final long UPDATE_INTERVAL = 2000;
-
-    private static String lastArtwork = "";
 
     private static final IGuiOverlay OVERLAY = ClientHud::render;
 
@@ -56,9 +51,7 @@ public class ClientHud {
         if (event.phase != TickEvent.Phase.END) return;
 
         if (tickLogged.compareAndSet(false, true)) {
-            System.out.println(
-                    "[MelodyHUD] ClientTick çalışıyor."
-            );
+            System.out.println("[MelodyHUD] ClientTick çalışıyor.");
         }
 
         Minecraft mc = Minecraft.getInstance();
@@ -72,20 +65,14 @@ public class ClientHud {
         long now = System.currentTimeMillis();
 
         if (now - lastRequest < UPDATE_INTERVAL) return;
-
         if (!requesting.compareAndSet(false, true)) return;
 
         lastRequest = now;
-
-        System.out.println(
-                "[MelodyHUD] Windows medya sorgusu başlatıldı."
-        );
 
         WindowsMediaClient.getCurrentlyPlaying()
                 .whenComplete((data, error) -> {
 
                     try {
-
                         if (error != null) {
 
                             Throwable cause = error;
@@ -109,7 +96,6 @@ public class ClientHud {
 
                             Minecraft.getInstance().execute(() -> {
                                 errorMessage = finalMessage;
-
                                 track = new TrackInfo(
                                         "Medya bağlantı hatası",
                                         "Windows medya sistemi",
@@ -124,15 +110,8 @@ public class ClientHud {
                         }
 
                         if (data == null) {
-
-                            System.out.println(
-                                    "[MelodyHUD] Aktif medya oturumu bulunamadı."
-                            );
-
                             Minecraft.getInstance().execute(() -> {
                                 errorMessage = "";
-                                lastArtwork = "";
-                                AlbumArtTexture.clear();
 
                                 track = new TrackInfo(
                                         "Aktif müzik bulunamadı",
@@ -147,27 +126,10 @@ public class ClientHud {
                             return;
                         }
 
-                        String artwork = getString(data, "artwork", "");
-
-                        System.out.println(
-                                "[MelodyHUD] Medya bilgisi alındı. "
-                                        + "Kapak Base64 uzunluğu: "
-                                        + artwork.length()
-                        );
-
                         Minecraft.getInstance().execute(() -> {
                             errorMessage = "";
                             updateTrack(data);
                         });
-
-                    } catch (Exception e) {
-
-                        System.err.println(
-                                "[MelodyHUD] Veri işleme hatası: "
-                                        + e.getMessage()
-                        );
-
-                        e.printStackTrace();
 
                     } finally {
                         requesting.set(false);
@@ -186,25 +148,6 @@ public class ClientHud {
 
         boolean playing = data.has("playing")
                 && data.get("playing").getAsBoolean();
-
-        String artwork = getString(data, "artwork", "");
-
-        if (!artwork.equals(lastArtwork)) {
-
-            lastArtwork = artwork;
-
-            System.out.println(
-                    "[MelodyHUD] Albüm kapağı güncelleniyor. "
-                            + "Base64 uzunluğu: " + artwork.length()
-            );
-
-            AlbumArtTexture.update(artwork);
-
-            System.out.println(
-                    "[MelodyHUD] Doku yükleme durumu: "
-                            + AlbumArtTexture.isAvailable()
-            );
-        }
 
         track = new TrackInfo(
                 title,
@@ -306,43 +249,14 @@ public class ClientHud {
 
         y = height - h - 12;
 
+        // HUD arka planı
         g.fill(x, y, x + w, y + h, 0xE51A1A1E);
         g.fill(x, y, x + 3, y + h, 0xFFFF6B83);
 
-        g.fill(
-                x + 12,
-                y + 13,
-                x + 48,
-                y + 49,
-                0xFF34343B
-        );
+        // Piksel plak
+        drawVinyl(g, x + 12, y + 13);
 
-        if (AlbumArtTexture.isAvailable()) {
-
-            g.blit(
-                    AlbumArtTexture.getTextureLocation(),
-                    x + 12,
-                    y + 13,
-                    0,
-                    0,
-                    36,
-                    36,
-                    36,
-                    36
-            );
-
-        } else {
-
-            g.drawString(
-                    Minecraft.getInstance().font,
-                    "♫",
-                    x + 24,
-                    y + 25,
-                    0xFFFF8296,
-                    false
-            );
-        }
-
+        // Şarkı adı
         g.drawString(
                 Minecraft.getInstance().font,
                 trim(track.title(), 27),
@@ -352,6 +266,7 @@ public class ClientHud {
                 false
         );
 
+        // Sanatçı
         g.drawString(
                 Minecraft.getInstance().font,
                 trim(track.artist(), 27),
@@ -361,6 +276,7 @@ public class ClientHud {
                 false
         );
 
+        // Çalma durumu
         String status = track.playing()
                 ? "ÇALIYOR"
                 : "DURAKLATILDI";
@@ -374,6 +290,7 @@ public class ClientHud {
                 false
         );
 
+        // İlerleme çubuğu
         int barX = x + 57;
         int barY = y + 54;
         int barW = 170;
@@ -405,6 +322,42 @@ public class ClientHud {
                     0xFFFF6B83
             );
         }
+    }
+
+    private static void drawVinyl(GuiGraphics g, int x, int y) {
+
+        // Plak gövdesi
+        g.fill(x + 10, y,      x + 26, y + 2, 0xFF292932);
+        g.fill(x + 5,  y + 2,  x + 31, y + 4, 0xFF202027);
+        g.fill(x + 3,  y + 4,  x + 33, y + 6, 0xFF202027);
+        g.fill(x + 2,  y + 6,  x + 34, y + 10, 0xFF17171D);
+        g.fill(x + 1,  y + 10, x + 35, y + 26, 0xFF17171D);
+        g.fill(x + 2,  y + 26, x + 34, y + 30, 0xFF202027);
+        g.fill(x + 3,  y + 30, x + 33, y + 32, 0xFF202027);
+        g.fill(x + 5,  y + 32, x + 31, y + 34, 0xFF292932);
+        g.fill(x + 10, y + 34, x + 26, y + 36, 0xFF292932);
+
+        // Plak kenarları
+        g.fill(x + 10, y + 2, x + 26, y + 3, 0xFF555560);
+        g.fill(x + 3, y + 10, x + 4, y + 26, 0xFF44444E);
+
+        // Plak kanalları
+        g.fill(x + 8, y + 7, x + 28, y + 8, 0xFF393943);
+        g.fill(x + 5, y + 11, x + 31, y + 12, 0xFF34343D);
+        g.fill(x + 4, y + 25, x + 32, y + 26, 0xFF34343D);
+        g.fill(x + 8, y + 28, x + 28, y + 29, 0xFF393943);
+
+        // Pembe merkez etiketi
+        g.fill(x + 12, y + 12, x + 24, y + 24, 0xFFFF6B83);
+        g.fill(x + 14, y + 10, x + 22, y + 26, 0xFFFF8296);
+        g.fill(x + 10, y + 14, x + 26, y + 22, 0xFFFF8296);
+
+        // Etiketin iç halkası
+        g.fill(x + 15, y + 15, x + 21, y + 21, 0xFFCE456B);
+        g.fill(x + 17, y + 17, x + 19, y + 19, 0xFF17171D);
+
+        // Parlama
+        g.fill(x + 8, y + 9, x + 12, y + 10, 0xFF777782);
     }
 
     private static String[] wrap(String text, int maxLength) {
