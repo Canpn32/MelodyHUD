@@ -17,12 +17,16 @@ public class TurntableScreen extends Screen {
 
     private boolean playing;
     private boolean loading;
+    private boolean draggingTonearm;
 
     private int position;
     private int duration;
 
     private float rotation;
     private float animationSpeed = 90;
+
+    // İğnenin açısı: 55 bekleme, yaklaşık 163 plak merkezi.
+    private float tonearmAngle = 55;
 
     private long animationEnd;
     private long lastFrame;
@@ -33,6 +37,10 @@ public class TurntableScreen extends Screen {
     private static final int WHITE = 0xFFFFFFFF;
     private static final int MUTED = 0xFFB7A5A0;
     private static final int PINK = 0xFFFF79B0;
+
+    private static final float ARM_PIVOT_X = 120;
+    private static final float ARM_PIVOT_Y = -134;
+    private static final float ARM_LENGTH = 155;
 
     public TurntableScreen() {
         super(Component.literal("MelodyHUD"));
@@ -142,7 +150,6 @@ public class TurntableScreen extends Screen {
         int cx = width / 2;
         int cy = height / 2;
 
-        // Tasarımın tamamını ekran boyutuna göre ölçeklendir.
         uiScale = Math.min(
                 1.0F,
                 Math.min(
@@ -174,7 +181,6 @@ public class TurntableScreen extends Screen {
 
         rotation %= 360;
 
-        // Fare konumunu ölçekli tasarım koordinatlarına dönüştür.
         int localMouseX = Math.round((mouseX - cx) / uiScale);
         int localMouseY = Math.round((mouseY - cy) / uiScale);
 
@@ -183,14 +189,9 @@ public class TurntableScreen extends Screen {
         g.pose().scale(uiScale, uiScale, 1);
 
         drawTurntable(g);
-
         drawTrackInfo(g);
 
-        drawControls(
-                g,
-                localMouseX,
-                localMouseY
-        );
+        drawControls(g, localMouseX, localMouseY);
 
         g.pose().popPose();
 
@@ -201,57 +202,55 @@ public class TurntableScreen extends Screen {
         int x = -170;
         int y = -180;
 
-        // Alt ve dış kontur
+        // Dış kasa
         g.fill(x + 14, y, x + 326, y + 8, 0xFF080808);
         g.fill(x, y + 15, x + 340, y + 205, 0xFF080808);
         g.fill(x + 12, y + 205, x + 328, y + 220, 0xFF080808);
 
-        // Ahşap kasa
+        // Ahşap gövde
         g.fill(x + 8, y + 8, x + 332, y + 205, 0xFF75401F);
         g.fill(x + 15, y + 15, x + 325, y + 190, 0xFFD18A35);
 
-        // Üst kenarlar
         g.fill(x + 15, y + 15, x + 325, y + 22, 0xFF9D5928);
         g.fill(x + 15, y + 22, x + 22, y + 184, 0xFF9D5928);
         g.fill(x + 318, y + 22, x + 325, y + 184, 0xFF9D5928);
 
-        // Ön ahşap panel
+        // Ön panel
         g.fill(x + 8, y + 190, x + 332, y + 205, 0xFFAD612B);
         g.fill(x + 8, y + 205, x + 332, y + 218, 0xFF82401F);
 
         g.fill(x + 20, y + 207, x + 105, y + 214, 0xFF69351F);
         g.fill(x + 175, y + 207, x + 300, y + 214, 0xFF69351F);
 
-        // Pikap tablası
+        // Tabla
         g.fill(x + 32, y + 27, x + 263, y + 173, 0xFF78462B);
 
-        // Plak altlığı: plağın perspektifiyle aynı merkez ve oran.
+        // Plak altlığı
         drawEllipse(g, x + 145, y + 96, 103, 76, 0xFF080808);
         drawEllipse(g, x + 145, y + 94, 98, 71, 0xFFFFFF83);
         drawEllipse(g, x + 145, y + 92, 94, 68, 0xFF287A65);
 
-        // Sol küçük kontrol
+        // Küçük kontrol
         g.fill(x + 37, y + 132, x + 69, y + 164, 0xFF174F49);
         g.fill(x + 44, y + 126, x + 62, y + 155, 0xFF31866F);
         g.fill(x + 48, y + 140, x + 65, y + 149, 0xFFB9B5D6);
 
-        // Pikap kolu: perspektifli, plakla aynı sahnede.
-        drawTonearm(g, x, y);
-
-        // Dönen siyah plak
+        // Plak
         drawVinyl(g, x + 145, y + 92);
+
+        // İğne plak yüzeyinin üstünde çizilir.
+        drawTonearm(g);
     }
 
     private void drawVinyl(GuiGraphics g, int centerX, int centerY) {
-
-        // Dış plak kenarı
         drawEllipse(g, centerX, centerY, 94, 68, 0xFF080808);
         drawEllipse(g, centerX, centerY, 89, 64, 0xFF17171D);
 
-        // Dönen yüzey: elips perspektifi ve dönüş aynı dönüşümde.
         g.pose().pushPose();
+
         g.pose().translate(centerX, centerY, 0);
         g.pose().scale(1.0F, 0.72F, 1.0F);
+
         g.pose().mulPose(
                 new Quaternionf().rotationZ(
                         (float) Math.toRadians(rotation)
@@ -267,20 +266,17 @@ public class TurntableScreen extends Screen {
         drawCircle(g, 0, 0, 57, 0xFF101015);
         drawCircle(g, 0, 0, 51, 0xFF222229);
 
-        // İnce parlak yansıma çizgileri
+        // Yansımalar
         g.fill(-70, -2, -35, 1, 0xFF45434D);
         g.fill(38, 22, 73, 25, 0xFF45434D);
         g.fill(-15, -67, 22, -64, 0xFF34323B);
 
-        // Pembe orta etiket
+        // Pembe etiket
         drawCircle(g, 0, 0, 34, 0xFF080808);
         drawCircle(g, 0, 0, 30, 0xFFFF79B0);
         drawCircle(g, 0, 0, 24, 0xFFE95F9A);
 
-        // Etiket ışığı
         g.fill(-13, -15, 10, -12, 0xFFFFA9CB);
-
-        // Mil deliği
         g.fill(-3, -3, 4, 4, 0xFF17171D);
 
         g.pose().popPose();
@@ -323,38 +319,83 @@ public class TurntableScreen extends Screen {
         }
     }
 
-    private void drawTonearm(GuiGraphics g, int x, int y) {
-        // Sağ üst bağlantı
-        g.fill(x + 278, y + 34, x + 306, y + 54, 0xFF080808);
-        g.fill(x + 282, y + 38, x + 302, y + 49, 0xFFD9D0EE);
+    // İğne artık döndürülebilir.
+    private void drawTonearm(GuiGraphics g) {
+        // Sabit pivot
+        g.fill(108, -146, 132, -122, 0xFF080808);
+        g.fill(112, -142, 128, -126, 0xFFD9D0EE);
+
+        g.pose().pushPose();
+
+        g.pose().translate(ARM_PIVOT_X, ARM_PIVOT_Y, 0);
+
+        g.pose().mulPose(
+                new Quaternionf().rotationZ(
+                        (float) Math.toRadians(tonearmAngle - 90)
+                )
+        );
 
         // Metal kol
-        g.fill(x + 285, y + 49, x + 298, y + 143, 0xFF080808);
-        g.fill(x + 289, y + 52, x + 294, y + 139, 0xFFB8B1CF);
+        g.fill(-7, 0, 7, 143, 0xFF080808);
+        g.fill(-3, 5, 3, 137, 0xFFB8B1CF);
+        g.fill(-3, 5, 3, 15, 0xFFD9D0EE);
 
         // İğne başlığı
-        g.fill(x + 272, y + 137, x + 310, y + 173, 0xFF080808);
-        g.fill(x + 278, y + 143, x + 304, y + 164, 0xFFB8B1CF);
-        g.fill(x + 278, y + 143, x + 304, y + 151, 0xFFD9D0EE);
-        g.fill(x + 287, y + 164, x + 295, y + 174, 0xFF080808);
+        g.fill(-19, 135, 19, 166, 0xFF080808);
+        g.fill(-13, 141, 13, 159, 0xFFB8B1CF);
+        g.fill(-13, 141, 13, 149, 0xFFD9D0EE);
+        g.fill(-4, 159, 4, 170, 0xFF080808);
+
+        g.pose().popPose();
+    }
+
+    private float getTonearmEndX() {
+        return ARM_PIVOT_X
+                + (float) Math.cos(Math.toRadians(tonearmAngle)) * ARM_LENGTH;
+    }
+
+    private float getTonearmEndY() {
+        return ARM_PIVOT_Y
+                + (float) Math.sin(Math.toRadians(tonearmAngle)) * ARM_LENGTH;
+    }
+
+    private boolean isNearTonearm(double x, double y) {
+        float endX = getTonearmEndX();
+        float endY = getTonearmEndY();
+
+        double dx = endX - ARM_PIVOT_X;
+        double dy = endY - ARM_PIVOT_Y;
+
+        double lengthSquared = dx * dx + dy * dy;
+
+        double t = (
+                (x - ARM_PIVOT_X) * dx
+                + (y - ARM_PIVOT_Y) * dy
+        ) / lengthSquared;
+
+        t = Math.max(0, Math.min(1, t));
+
+        double closestX = ARM_PIVOT_X + t * dx;
+        double closestY = ARM_PIVOT_Y + t * dy;
+
+        double distanceX = x - closestX;
+        double distanceY = y - closestY;
+
+        return distanceX * distanceX + distanceY * distanceY <= 16 * 16;
+    }
+
+    private void updateTonearmFromMouse(double mouseX, double mouseY) {
+        double dx = mouseX - ARM_PIVOT_X;
+        double dy = mouseY - ARM_PIVOT_Y;
+
+        float angle = (float) Math.toDegrees(Math.atan2(dy, dx));
+
+        tonearmAngle = Mth.clamp(angle, 55, 165);
     }
 
     private void drawTrackInfo(GuiGraphics g) {
-        g.drawCenteredString(
-                font,
-                trim(title, 42),
-                0,
-                72,
-                WHITE
-        );
-
-        g.drawCenteredString(
-                font,
-                trim(artist, 42),
-                0,
-                87,
-                MUTED
-        );
+        g.drawCenteredString(font, trim(title, 42), 0, 72, WHITE);
+        g.drawCenteredString(font, trim(artist, 42), 0, 87, MUTED);
 
         int barWidth = 250;
         int barX = -barWidth / 2;
@@ -390,12 +431,44 @@ public class TurntableScreen extends Screen {
             int mouseX,
             int mouseY
     ) {
-        // Kontroller artık tasarımın içinde ve alt kenardan uzakta.
         int y = 170;
 
         drawPrevious(g, -48, y, mouseX, mouseY);
         drawPlayPause(g, 0, y, mouseX, mouseY);
         drawNext(g, 48, y, mouseX, mouseY);
+    }
+
+    // Kare bloklar yerine basamaklı üçgen oklar.
+    private void drawLeftArrow(GuiGraphics g, int x, int y, int color) {
+        g.fill(x - 14, y - 9, x - 11, y + 10, color);
+
+        for (int row = -9; row <= 9; row += 3) {
+            int inset = Math.abs(row);
+
+            g.fill(
+                    x - 9 + inset,
+                    y + row,
+                    x + 9,
+                    y + row + 3,
+                    color
+            );
+        }
+    }
+
+    private void drawRightArrow(GuiGraphics g, int x, int y, int color) {
+        for (int row = -9; row <= 9; row += 3) {
+            int inset = Math.abs(row);
+
+            g.fill(
+                    x - 9,
+                    y + row,
+                    x + 9 - inset,
+                    y + row + 3,
+                    color
+            );
+        }
+
+        g.fill(x + 11, y - 9, x + 14, y + 10, color);
     }
 
     private void drawPrevious(
@@ -412,13 +485,7 @@ public class TurntableScreen extends Screen {
                 hover ? 0xFF593344 : 0xFF29232D
         );
 
-        int color = hover ? PINK : WHITE;
-
-        g.fill(x - 9, y - 8, x - 6, y + 9, color);
-        g.fill(x - 5, y - 8, x + 4, y, color);
-        g.fill(x - 5, y, x + 4, y + 8, color);
-        g.fill(x + 4, y - 8, x + 12, y, color);
-        g.fill(x + 4, y, x + 12, y + 8, color);
+        drawLeftArrow(g, x, y, hover ? PINK : WHITE);
     }
 
     private void drawPlayPause(
@@ -459,13 +526,19 @@ public class TurntableScreen extends Screen {
                 hover ? 0xFF593344 : 0xFF29232D
         );
 
-        int color = hover ? PINK : WHITE;
+        drawRightArrow(g, x, y, hover ? PINK : WHITE);
+    }
 
-        g.fill(x + 6, y - 8, x + 9, y + 9, color);
-        g.fill(x - 12, y - 8, x - 4, y, color);
-        g.fill(x - 12, y, x - 4, y + 8, color);
-        g.fill(x - 4, y - 8, x + 5, y, color);
-        g.fill(x - 4, y, x + 5, y + 8, color);
+    private boolean inside(
+            double mx,
+            double my,
+            int x,
+            int y,
+            int w,
+            int h
+    ) {
+        return mx >= x && mx <= x + w
+                && my >= y && my <= y + h;
     }
 
     @Override
@@ -484,19 +557,26 @@ public class TurntableScreen extends Screen {
         double localX = (mouseX - cx) / uiScale;
         double localY = (mouseY - cy) / uiScale;
 
-        int y = 170;
+        // Önce iğneye tıklama kontrolü.
+        if (isNearTonearm(localX, localY)) {
+            draggingTonearm = true;
+            updateTonearmFromMouse(localX, localY);
+            return true;
+        }
 
-        if (inside(localX, localY, -65, y - 17, 34, 34)) {
+        int controlsY = 170;
+
+        if (inside(localX, localY, -65, controlsY - 17, 34, 34)) {
             previousTrack();
             return true;
         }
 
-        if (inside(localX, localY, -20, y - 20, 40, 40)) {
+        if (inside(localX, localY, -20, controlsY - 20, 40, 40)) {
             playPause();
             return true;
         }
 
-        if (inside(localX, localY, 31, y - 17, 34, 34)) {
+        if (inside(localX, localY, 31, controlsY - 17, 34, 34)) {
             nextTrack();
             return true;
         }
@@ -504,16 +584,40 @@ public class TurntableScreen extends Screen {
         return super.mouseClicked(mouseX, mouseY, button);
     }
 
-    private boolean inside(
-            double mx,
-            double my,
-            int x,
-            int y,
-            int w,
-            int h
+    @Override
+    public boolean mouseDragged(
+            double mouseX,
+            double mouseY,
+            int button,
+            double dragX,
+            double dragY
     ) {
-        return mx >= x && mx <= x + w
-                && my >= y && my <= y + h;
+        if (draggingTonearm && button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+            int cx = width / 2;
+            int cy = height / 2;
+
+            double localX = (mouseX - cx) / uiScale;
+            double localY = (mouseY - cy) / uiScale;
+
+            updateTonearmFromMouse(localX, localY);
+            return true;
+        }
+
+        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+    }
+
+    @Override
+    public boolean mouseReleased(
+            double mouseX,
+            double mouseY,
+            int button
+    ) {
+        if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT && draggingTonearm) {
+            draggingTonearm = false;
+            return true;
+        }
+
+        return super.mouseReleased(mouseX, mouseY, button);
     }
 
     private String formatTime(int seconds) {
