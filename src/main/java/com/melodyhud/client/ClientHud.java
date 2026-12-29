@@ -33,6 +33,9 @@ public class ClientHud {
     private static final AtomicBoolean requesting =
             new AtomicBoolean(false);
 
+    private static final AtomicBoolean tickLogged =
+            new AtomicBoolean(false);
+
     private static long lastRequest = 0;
 
     private static final long UPDATE_INTERVAL = 2000;
@@ -44,12 +47,19 @@ public class ClientHud {
     @SubscribeEvent
     public static void registerOverlays(RegisterGuiOverlaysEvent event) {
         event.registerAboveAll("music_card", OVERLAY);
+        System.out.println("[MelodyHUD] HUD overlay kaydedildi.");
     }
 
     @SubscribeEvent
     public void onClientTick(TickEvent.ClientTickEvent event) {
 
         if (event.phase != TickEvent.Phase.END) return;
+
+        if (tickLogged.compareAndSet(false, true)) {
+            System.out.println(
+                    "[MelodyHUD] ClientTick çalışıyor."
+            );
+        }
 
         Minecraft mc = Minecraft.getInstance();
 
@@ -66,6 +76,10 @@ public class ClientHud {
         if (!requesting.compareAndSet(false, true)) return;
 
         lastRequest = now;
+
+        System.out.println(
+                "[MelodyHUD] Windows medya sorgusu başlatıldı."
+        );
 
         WindowsMediaClient.getCurrentlyPlaying()
                 .whenComplete((data, error) -> {
@@ -89,7 +103,7 @@ public class ClientHud {
                             final String finalMessage = message;
 
                             System.err.println(
-                                    "MELODYHUD WINDOWS MEDIA ERROR: "
+                                    "[MelodyHUD] WINDOWS MEDIA ERROR: "
                                             + finalMessage
                             );
 
@@ -111,10 +125,14 @@ public class ClientHud {
 
                         if (data == null) {
 
+                            System.out.println(
+                                    "[MelodyHUD] Aktif medya oturumu bulunamadı."
+                            );
+
                             Minecraft.getInstance().execute(() -> {
                                 errorMessage = "";
                                 lastArtwork = "";
-                                AlbumArtTexture.update("");
+                                AlbumArtTexture.clear();
 
                                 track = new TrackInfo(
                                         "Aktif müzik bulunamadı",
@@ -129,10 +147,27 @@ public class ClientHud {
                             return;
                         }
 
+                        String artwork = getString(data, "artwork", "");
+
+                        System.out.println(
+                                "[MelodyHUD] Medya bilgisi alındı. "
+                                        + "Kapak Base64 uzunluğu: "
+                                        + artwork.length()
+                        );
+
                         Minecraft.getInstance().execute(() -> {
                             errorMessage = "";
                             updateTrack(data);
                         });
+
+                    } catch (Exception e) {
+
+                        System.err.println(
+                                "[MelodyHUD] Veri işleme hatası: "
+                                        + e.getMessage()
+                        );
+
+                        e.printStackTrace();
 
                     } finally {
                         requesting.set(false);
@@ -155,8 +190,20 @@ public class ClientHud {
         String artwork = getString(data, "artwork", "");
 
         if (!artwork.equals(lastArtwork)) {
+
             lastArtwork = artwork;
+
+            System.out.println(
+                    "[MelodyHUD] Albüm kapağı güncelleniyor. "
+                            + "Base64 uzunluğu: " + artwork.length()
+            );
+
             AlbumArtTexture.update(artwork);
+
+            System.out.println(
+                    "[MelodyHUD] Doku yükleme durumu: "
+                            + AlbumArtTexture.isAvailable()
+            );
         }
 
         track = new TrackInfo(
