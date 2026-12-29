@@ -3,6 +3,7 @@ package com.melodyhud.client;
 
 import com.google.gson.JsonObject;
 import com.melodyhud.MelodyHUD;
+import com.mojang.math.Axis;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -10,7 +11,6 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraftforge.client.event.RegisterGuiOverlaysEvent;
 import net.minecraftforge.client.gui.overlay.ForgeGui;
 import net.minecraftforge.client.gui.overlay.IGuiOverlay;
-
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -28,14 +28,15 @@ public class ClientHud {
     private static volatile TrackInfo track = TrackInfo.demo();
     private static volatile String errorMessage = "";
 
-    private static final AtomicBoolean requesting =
-            new AtomicBoolean(false);
-
-    private static final AtomicBoolean tickLogged =
-            new AtomicBoolean(false);
+    private static final AtomicBoolean requesting = new AtomicBoolean(false);
+    private static final AtomicBoolean tickLogged = new AtomicBoolean(false);
 
     private static long lastRequest = 0;
     private static final long UPDATE_INTERVAL = 2000;
+
+    // Plak dönüş açısı
+    private static float vinylRotation = 0.0F;
+    private static long lastRotationTime = -1;
 
     private static final IGuiOverlay OVERLAY = ClientHud::render;
 
@@ -60,6 +61,20 @@ public class ClientHud {
             if (mc.screen == null) {
                 mc.setScreen(new SpotifyScreen());
             }
+        }
+
+        // Plak yalnızca müzik çalarken döner.
+        long currentTime = System.nanoTime();
+
+        if (lastRotationTime < 0) {
+            lastRotationTime = currentTime;
+        }
+
+        float deltaSeconds = (currentTime - lastRotationTime) / 1_000_000_000.0F;
+        lastRotationTime = currentTime;
+
+        if (track.playing()) {
+            vinylRotation = (vinylRotation + deltaSeconds * 90.0F) % 360.0F;
         }
 
         long now = System.currentTimeMillis();
@@ -96,6 +111,7 @@ public class ClientHud {
 
                             Minecraft.getInstance().execute(() -> {
                                 errorMessage = finalMessage;
+
                                 track = new TrackInfo(
                                         "Medya bağlantı hatası",
                                         "Windows medya sistemi",
@@ -203,16 +219,13 @@ public class ClientHud {
         }
 
         int x = 12;
-        int y;
 
         if (!errorMessage.isEmpty()) {
 
             int w = Math.min(360, width - 24);
-
             String[] lines = wrap(errorMessage, 43);
-
             int h = 68 + lines.length * 11;
-            y = Math.max(8, height - h - 12);
+            int y = Math.max(8, height - h - 12);
 
             g.fill(x, y, x + w, y + h, 0xE51A1A1E);
             g.fill(x, y, x + 3, y + h, 0xFFFF465F);
@@ -246,15 +259,23 @@ public class ClientHud {
 
         int w = 240;
         int h = 65;
-
-        y = height - h - 12;
+        int y = height - h - 12;
 
         // HUD arka planı
         g.fill(x, y, x + w, y + h, 0xE51A1A1E);
         g.fill(x, y, x + 3, y + h, 0xFFFF6B83);
 
-        // Piksel plak
-        drawVinyl(g, x + 12, y + 13);
+        // Dönen plak
+        g.pose().pushPose();
+
+        g.pose().translate(x + 30, y + 31, 0);
+        g.pose().mulPose(
+                Axis.ZP.rotationDegrees(vinylRotation)
+        );
+
+        drawVinyl(g, -18, -18);
+
+        g.pose().popPose();
 
         // Şarkı adı
         g.drawString(
@@ -295,13 +316,7 @@ public class ClientHud {
         int barY = y + 54;
         int barW = 170;
 
-        g.fill(
-                barX,
-                barY,
-                barX + barW,
-                barY + 2,
-                0xFF55555D
-        );
+        g.fill(barX, barY, barX + barW, barY + 2, 0xFF55555D);
 
         if (track.durationSeconds() > 0) {
 
@@ -326,38 +341,39 @@ public class ClientHud {
 
     private static void drawVinyl(GuiGraphics g, int x, int y) {
 
-        // Plak gövdesi
-        g.fill(x + 10, y,      x + 26, y + 2, 0xFF292932);
-        g.fill(x + 5,  y + 2,  x + 31, y + 4, 0xFF202027);
-        g.fill(x + 3,  y + 4,  x + 33, y + 6, 0xFF202027);
-        g.fill(x + 2,  y + 6,  x + 34, y + 10, 0xFF17171D);
-        g.fill(x + 1,  y + 10, x + 35, y + 26, 0xFF17171D);
-        g.fill(x + 2,  y + 26, x + 34, y + 30, 0xFF202027);
-        g.fill(x + 3,  y + 30, x + 33, y + 32, 0xFF202027);
-        g.fill(x + 5,  y + 32, x + 31, y + 34, 0xFF292932);
-        g.fill(x + 10, y + 34, x + 26, y + 36, 0xFF292932);
-
-        // Plak kenarları
-        g.fill(x + 10, y + 2, x + 26, y + 3, 0xFF555560);
-        g.fill(x + 3, y + 10, x + 4, y + 26, 0xFF44444E);
+        // Dairesel plak
+        g.fill(x + 14, y,      x + 22, y + 2, 0xFF292932);
+        g.fill(x + 10, y + 2,  x + 26, y + 4, 0xFF202027);
+        g.fill(x + 7,  y + 4,  x + 29, y + 6, 0xFF202027);
+        g.fill(x + 5,  y + 6,  x + 31, y + 8, 0xFF19191F);
+        g.fill(x + 3,  y + 8,  x + 33, y + 10, 0xFF19191F);
+        g.fill(x + 2,  y + 10, x + 34, y + 12, 0xFF17171D);
+        g.fill(x + 1,  y + 12, x + 35, y + 24, 0xFF17171D);
+        g.fill(x + 2,  y + 24, x + 34, y + 26, 0xFF17171D);
+        g.fill(x + 3,  y + 26, x + 33, y + 28, 0xFF19191F);
+        g.fill(x + 5,  y + 28, x + 31, y + 30, 0xFF19191F);
+        g.fill(x + 7,  y + 30, x + 29, y + 32, 0xFF202027);
+        g.fill(x + 10, y + 32, x + 26, y + 34, 0xFF202027);
+        g.fill(x + 14, y + 34, x + 22, y + 36, 0xFF292932);
 
         // Plak kanalları
-        g.fill(x + 8, y + 7, x + 28, y + 8, 0xFF393943);
-        g.fill(x + 5, y + 11, x + 31, y + 12, 0xFF34343D);
-        g.fill(x + 4, y + 25, x + 32, y + 26, 0xFF34343D);
-        g.fill(x + 8, y + 28, x + 28, y + 29, 0xFF393943);
+        g.fill(x + 10, y + 5, x + 26, y + 6, 0xFF44444E);
+        g.fill(x + 6, y + 9, x + 30, y + 10, 0xFF393943);
+        g.fill(x + 4, y + 12, x + 32, y + 13, 0xFF34343D);
+        g.fill(x + 3, y + 23, x + 33, y + 24, 0xFF34343D);
+        g.fill(x + 6, y + 26, x + 30, y + 27, 0xFF393943);
+        g.fill(x + 10, y + 29, x + 26, y + 30, 0xFF44444E);
 
-        // Pembe merkez etiketi
-        g.fill(x + 12, y + 12, x + 24, y + 24, 0xFFFF6B83);
-        g.fill(x + 14, y + 10, x + 22, y + 26, 0xFFFF8296);
-        g.fill(x + 10, y + 14, x + 26, y + 22, 0xFFFF8296);
+        // Pembe etiket
+        g.fill(x + 14, y + 12, x + 22, y + 24, 0xFFFF6B83);
+        g.fill(x + 12, y + 14, x + 24, y + 22, 0xFFFF8296);
 
-        // Etiketin iç halkası
+        // Merkez halkası ve delik
         g.fill(x + 15, y + 15, x + 21, y + 21, 0xFFCE456B);
         g.fill(x + 17, y + 17, x + 19, y + 19, 0xFF17171D);
 
-        // Parlama
-        g.fill(x + 8, y + 9, x + 12, y + 10, 0xFF777782);
+        // Işık yansıması
+        g.fill(x + 9, y + 10, x + 13, y + 11, 0xFF777782);
     }
 
     private static String[] wrap(String text, int maxLength) {
@@ -367,7 +383,6 @@ public class ClientHud {
         }
 
         java.util.List<String> lines = new java.util.ArrayList<>();
-
         StringBuilder current = new StringBuilder();
 
         for (String word : text.split("\\s+")) {
