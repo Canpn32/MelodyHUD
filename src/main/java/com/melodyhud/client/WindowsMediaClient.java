@@ -4,12 +4,12 @@ package com.melodyhud.client;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
-import java.io.BufferedReader;
-import java.io.InputStreamReader;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.ExecutionException;
 
 public final class WindowsMediaClient {
 
@@ -53,6 +53,8 @@ public final class WindowsMediaClient {
 
             $artwork = ''
             $artworkSize = 0
+            $artworkWidth = 0
+            $artworkHeight = 0
 
             try {
                 if ($null -ne $props.Thumbnail) {
@@ -75,9 +77,12 @@ public final class WindowsMediaClient {
 
                         $reader.Dispose()
                     }
+
+                    $stream.Dispose()
                 }
-            } catch {
-                [Console]::Error.WriteLine("MELODY_ARTWORK_ERROR:" + $_.Exception.Message)
+            }
+            catch {
+                [Console]::Error.WriteLine("MELODY_ARTWORK_ERROR:" + $_.Exception.ToString())
                 $artwork = ''
             }
 
@@ -97,7 +102,8 @@ public final class WindowsMediaClient {
             $json = ConvertTo-Json -InputObject $result -Compress -Depth 4
             [Console]::Out.WriteLine("MELODY_JSON:" + $json)
 
-        } catch {
+        }
+        catch {
             [Console]::Error.WriteLine("MELODY_ERROR:" + $_.Exception.ToString())
             exit 1
         }
@@ -110,75 +116,113 @@ public final class WindowsMediaClient {
 
         return CompletableFuture.supplyAsync(() -> {
 
+            Process process = null;
+
             try {
                 String encodedScript = Base64.getEncoder().encodeToString(
                         SCRIPT.getBytes(StandardCharsets.UTF_16LE)
                 );
 
-                Process process = new ProcessBuilder(
+                process = new ProcessBuilder(
                         "powershell.exe",
+                        "-NoLogo",
                         "-NoProfile",
                         "-NonInteractive",
                         "-EncodedCommand",
                         encodedScript
                 ).redirectErrorStream(true).start();
 
-                boolean finished = process.waitFor(15, TimeUnit.SECONDS);
+                // PowerShell çıktısını işlem çalışırken oku.
+                // Böylece büyük Base64 albüm kapağı çıktısı tamponu doldurmaz.
+                Process currentProcess = process;
+
+                CompletableFuture<String> outputFuture =
+                        CompletableFuture.supplyAsync(() -> {
+                            try {
+                                return new String(
+                                        currentProcess.getInputStream().readAllBytes(),
+                                        StandardCharsets.UTF_8
+                                );
+                            } catch (IOException e) {
+                                throw new RuntimeException(e);
+                            }
+                        });
+
+                boolean finished = process.waitFor(30, TimeUnit.SECONDS);
 
                 if (!finished) {
                     process.destroyForcibly();
+
                     throw new RuntimeException(
-                            "Windows medya isteği zaman aşımına uğradı."
+                            "Windows medya isteği 30 saniyede tamamlanmadı."
                     );
                 }
 
+                String output = outputFuture.get(5, TimeUnit.SECONDS);
+
                 String jsonLine = null;
-                StringBuilder errors = new StringBuilder();
+                StringBuilder diagnostics = new StringBuilder();
 
-                try (BufferedReader reader = new BufferedReader(
-                        new InputStreamReader(
-                                process.getInputStream(),
-                                StandardCharsets.UTF_8
-                        )
-                )) {
-                    String line;
+                for (String line : output.split("\\R")) {
 
-                    while ((line = reader.readLine()) != null) {
+                    if (line.startsWith("MELODY_JSON:")) {
+                        jsonLine = line.substring("MELODY_JSON:".length()).trim();
 
-                        if (line.startsWith("MELODY_JSON:")) {
-                            jsonLine = line.substring(
-                                    "MELODY_JSON:".length()
-                            ).trim();
-
-                        } else if (!line.isBlank()) {
-                            errors.append(line).append('\n');
-                        }
+                    } else if (!line.isBlank()) {
+                        diagnostics.append(line).append('\n');
                     }
                 }
 
                 System.err.println(
-                        "[MelodyHUD] Windows medya tanılama:\n" + errors
+                        "[MelodyHUD] Windows medya tanılama:\n" + diagnostics
                 );
 
                 if (process.exitValue() != 0) {
-                    throw new RuntimeException(errors.toString());
+                    throw new RuntimeException(
+                            "PowerShell hatası:\n" + diagnostics
+                    );
                 }
 
                 if (jsonLine == null || jsonLine.isBlank()) {
-                    if (errors.toString().contains("NO_SESSION")) {
+
+                    if (diagnostics.toString().contains("NO_SESSION")) {
                         return null;
                     }
 
                     throw new RuntimeException(
-                            "Medya JSON sonucu alınamadı: " + errors
+                            "Medya JSON sonucu alınamadı:\n" + diagnostics
                     );
                 }
 
-                return JsonParser.parseString(jsonLine).getAsJsonObject();
+                JsonObject result =
+                        JsonParser.parseString(jsonLine).getAsJsonObject();
+
+                String artwork = result.has("artwork")
+                        ? result.get("artwork").getAsString()
+                        : "";
+
+                System.out.println(
+                        "[MelodyHUD] Alınan albüm kapağı Base64 uzunluğu: "
+                                + artwork.length()
+                );
+
+                return result;
 
             } catch (Exception e) {
+
+                if (process != null && process.isAlive()) {
+                    process.destroyForcibly();
+                }
+
+                Throwable cause = e;
+
+                while (cause.getCause() != null) {
+                    cause = cause.getCause();
+                }
+
                 throw new RuntimeException(
-                        "Windows medya bilgisi okunamadı: " + e.getMessage(),
+                        "Windows medya bilgisi okunamadı: "
+                                + cause.getMessage(),
                         e
                 );
             }
