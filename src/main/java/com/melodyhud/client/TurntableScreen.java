@@ -7,7 +7,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
-import org.joml.Quaternionf;
+import com.mojang.math.Axis;
 import org.lwjgl.glfw.GLFW;
 
 public class TurntableScreen extends Screen {
@@ -17,30 +17,24 @@ public class TurntableScreen extends Screen {
 
     private boolean playing;
     private boolean loading;
-    private boolean draggingTonearm;
+    private boolean dragging;
 
     private int position;
     private int duration;
 
     private float rotation;
-    private float animationSpeed = 90;
+    private float tonearmAngle = 0;
 
-    // İğnenin açısı: 55 bekleme, yaklaşık 163 plak merkezi.
-    private float tonearmAngle = 55;
-
-    private long animationEnd;
-    private long lastFrame;
     private long lastRefresh;
+    private long lastFrame;
+    private long spinUntil;
+    private float spinSpeed = 90;
 
-    private float uiScale = 1;
+    private float scale = 1;
 
-    private static final int WHITE = 0xFFFFFFFF;
-    private static final int MUTED = 0xFFB7A5A0;
-    private static final int PINK = 0xFFFF79B0;
-
-    private static final float ARM_PIVOT_X = 120;
-    private static final float ARM_PIVOT_Y = -134;
-    private static final float ARM_LENGTH = 155;
+    // Pikap çiziminin yerel koordinatları.
+    private static final int PIVOT_X = 112;
+    private static final int PIVOT_Y = -135;
 
     public TurntableScreen() {
         super(Component.literal("MelodyHUD"));
@@ -56,7 +50,7 @@ public class TurntableScreen extends Screen {
     public void tick() {
         super.tick();
 
-        if (System.currentTimeMillis() - lastRefresh >= 1500 && !loading) {
+        if (!loading && System.currentTimeMillis() - lastRefresh > 1500) {
             refreshTrack();
         }
     }
@@ -81,502 +75,285 @@ public class TurntableScreen extends Screen {
                                 return;
                             }
 
-                            title = getString(data, "title", "Bilinmeyen şarkı");
-                            artist = getString(data, "artist", "Bilinmeyen sanatçı");
-
+                            title = readString(data, "title", "Bilinmeyen şarkı");
+                            artist = readString(data, "artist", "Bilinmeyen sanatçı");
                             playing = data.has("playing")
                                     && data.get("playing").getAsBoolean();
 
-                            position = getInt(data, "position");
-                            duration = getInt(data, "duration");
+                            position = readInt(data, "position");
+                            duration = readInt(data, "duration");
                         }));
     }
 
-    private static String getString(
-            JsonObject data,
-            String key,
-            String fallback
-    ) {
-        if (data.has(key) && !data.get(key).isJsonNull()) {
-            return data.get(key).getAsString();
+    private static String readString(JsonObject data, String key, String fallback) {
+        try {
+            return data.has(key) ? data.get(key).getAsString() : fallback;
+        } catch (Exception e) {
+            return fallback;
         }
-        return fallback;
     }
 
-    private static int getInt(JsonObject data, String key) {
+    private static int readInt(JsonObject data, String key) {
         try {
-            if (data.has(key) && !data.get(key).isJsonNull()) {
-                return Math.max(0, data.get(key).getAsInt());
-            }
-        } catch (Exception ignored) {
+            return data.has(key) ? Math.max(0, data.get(key).getAsInt()) : 0;
+        } catch (Exception e) {
+            return 0;
         }
-        return 0;
     }
 
     private void playPause() {
         WindowsMediaClient.togglePlayPause()
-                .whenComplete((result, error) ->
+                .whenComplete((r, e) ->
                         Minecraft.getInstance().execute(this::refreshTrack));
     }
 
     private void nextTrack() {
-        animationSpeed = 1200;
-        animationEnd = System.currentTimeMillis() + 650;
+        spinSpeed = 1300;
+        spinUntil = System.currentTimeMillis() + 650;
 
         WindowsMediaClient.skipNext()
-                .whenComplete((result, error) ->
+                .whenComplete((r, e) ->
                         Minecraft.getInstance().execute(this::refreshTrack));
     }
 
     private void previousTrack() {
-        animationSpeed = -1200;
-        animationEnd = System.currentTimeMillis() + 650;
+        spinSpeed = -1300;
+        spinUntil = System.currentTimeMillis() + 650;
 
         WindowsMediaClient.skipPrevious()
-                .whenComplete((result, error) ->
+                .whenComplete((r, e) ->
                         Minecraft.getInstance().execute(this::refreshTrack));
     }
 
     @Override
-    public void render(
-            GuiGraphics g,
-            int mouseX,
-            int mouseY,
-            float partialTick
-    ) {
+    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         renderBackground(g);
         g.fill(0, 0, width, height, 0xE8101016);
 
         int cx = width / 2;
         int cy = height / 2;
 
-        uiScale = Math.min(
-                1.0F,
-                Math.min(
-                        (width - 24) / 380.0F,
-                        (height - 24) / 410.0F
-                )
-        );
+        scale = Math.min(1.0F,
+                Math.min((width - 30) / 380.0F, (height - 30) / 410.0F));
+        scale = Math.max(0.55F, scale);
 
-        uiScale = Math.max(0.55F, uiScale);
-
-        long now = System.currentTimeMillis();
-        long nanoNow = System.nanoTime();
-
-        float delta = Math.min(
-                0.05F,
-                (nanoNow - lastFrame) / 1_000_000_000.0F
-        );
-
-        lastFrame = nanoNow;
+        long now = System.nanoTime();
+        float delta = Math.min(0.05F,
+                (now - lastFrame) / 1_000_000_000.0F);
+        lastFrame = now;
 
         if (playing) {
-            if (now < animationEnd) {
-                rotation += animationSpeed * delta;
+            if (System.currentTimeMillis() < spinUntil) {
+                rotation += spinSpeed * delta;
             } else {
-                animationSpeed = 90;
-                rotation += animationSpeed * delta;
+                spinSpeed = 90;
+                rotation += 90 * delta;
             }
         }
 
         rotation %= 360;
 
-        int localMouseX = Math.round((mouseX - cx) / uiScale);
-        int localMouseY = Math.round((mouseY - cy) / uiScale);
-
         g.pose().pushPose();
         g.pose().translate(cx, cy, 0);
-        g.pose().scale(uiScale, uiScale, 1);
+        g.pose().scale(scale, scale, 1);
 
-        drawTurntable(g);
-        drawTrackInfo(g);
-
-        drawControls(g, localMouseX, localMouseY);
+        drawPlayer(g);
+        drawRecord(g);
+        drawTonearm(g);
+        drawInformation(g);
+        drawControls(g, (mouseX - cx) / scale, (mouseY - cy) / scale);
 
         g.pose().popPose();
-
         super.render(g, mouseX, mouseY, partialTick);
     }
 
-    private void drawTurntable(GuiGraphics g) {
-        int x = -170;
-        int y = -180;
-
-        // Dış kasa
-        g.fill(x + 14, y, x + 326, y + 8, 0xFF080808);
-        g.fill(x, y + 15, x + 340, y + 205, 0xFF080808);
-        g.fill(x + 12, y + 205, x + 328, y + 220, 0xFF080808);
-
+    private void drawPlayer(GuiGraphics g) {
         // Ahşap gövde
-        g.fill(x + 8, y + 8, x + 332, y + 205, 0xFF75401F);
-        g.fill(x + 15, y + 15, x + 325, y + 190, 0xFFD18A35);
+        g.fill(-170, -165, 170, 45, 0xFF17100C);
+        g.fill(-165, -160, 165, 39, 0xFF75401F);
+        g.fill(-158, -153, 158, 32, 0xFFD18A35);
 
-        g.fill(x + 15, y + 15, x + 325, y + 22, 0xFF9D5928);
-        g.fill(x + 15, y + 22, x + 22, y + 184, 0xFF9D5928);
-        g.fill(x + 318, y + 22, x + 325, y + 184, 0xFF9D5928);
+        // Perspektifli üst tabla
+        ellipse(g, -5, -62, 130, 85, 0xFF241C19);
+        ellipse(g, -5, -65, 124, 79, 0xFF4B403A);
+        ellipse(g, -5, -66, 119, 75, 0xFF19191E);
 
-        // Ön panel
-        g.fill(x + 8, y + 190, x + 332, y + 205, 0xFFAD612B);
-        g.fill(x + 8, y + 205, x + 332, y + 218, 0xFF82401F);
+        // Ön yüz
+        g.fill(-165, 31, 165, 39, 0xFF82401F);
+        g.fill(-145, 34, 140, 37, 0xFF4D291B);
 
-        g.fill(x + 20, y + 207, x + 105, y + 214, 0xFF69351F);
-        g.fill(x + 175, y + 207, x + 300, y + 214, 0xFF69351F);
-
-        // Tabla
-        g.fill(x + 32, y + 27, x + 263, y + 173, 0xFF78462B);
-
-        // Plak altlığı
-        drawEllipse(g, x + 145, y + 96, 103, 76, 0xFF080808);
-        drawEllipse(g, x + 145, y + 94, 98, 71, 0xFFFFFF83);
-        drawEllipse(g, x + 145, y + 92, 94, 68, 0xFF287A65);
-
-        // Küçük kontrol
-        g.fill(x + 37, y + 132, x + 69, y + 164, 0xFF174F49);
-        g.fill(x + 44, y + 126, x + 62, y + 155, 0xFF31866F);
-        g.fill(x + 48, y + 140, x + 65, y + 149, 0xFFB9B5D6);
-
-        // Plak
-        drawVinyl(g, x + 145, y + 92);
-
-        // İğne plak yüzeyinin üstünde çizilir.
-        drawTonearm(g);
+        // Sağ üstte iğne yuvası
+        g.fill(105, -145, 137, -113, 0xFF39251C);
+        g.fill(110, -140, 132, -118, 0xFFB8B1A8);
+        g.fill(115, -135, 127, -123, 0xFF49434A);
     }
 
-    private void drawVinyl(GuiGraphics g, int centerX, int centerY) {
-        drawEllipse(g, centerX, centerY, 94, 68, 0xFF080808);
-        drawEllipse(g, centerX, centerY, 89, 64, 0xFF17171D);
-
+    private void drawRecord(GuiGraphics g) {
         g.pose().pushPose();
 
-        g.pose().translate(centerX, centerY, 0);
-        g.pose().scale(1.0F, 0.72F, 1.0F);
+        g.pose().translate(-5, -66, 0);
+        g.pose().scale(1, 0.64F, 1);
+        g.pose().mulPose(Axis.ZP.rotationDegrees(rotation));
 
-        g.pose().mulPose(
-                new Quaternionf().rotationZ(
-                        (float) Math.toRadians(rotation)
-                )
-        );
+        circle(g, 0, 0, 100, 0xFF080808);
+        circle(g, 0, 0, 94, 0xFF17171D);
+        circle(g, 0, 0, 88, 0xFF292830);
+        circle(g, 0, 0, 82, 0xFF111116);
+        circle(g, 0, 0, 75, 0xFF292830);
+        circle(g, 0, 0, 68, 0xFF111116);
+        circle(g, 0, 0, 58, 0xFF292830);
+        circle(g, 0, 0, 48, 0xFF111116);
 
-        // Siyah plak kanalları
-        drawCircle(g, 0, 0, 83, 0xFF202027);
-        drawCircle(g, 0, 0, 79, 0xFF101015);
-        drawCircle(g, 0, 0, 73, 0xFF24242A);
-        drawCircle(g, 0, 0, 68, 0xFF111116);
-        drawCircle(g, 0, 0, 62, 0xFF222229);
-        drawCircle(g, 0, 0, 57, 0xFF101015);
-        drawCircle(g, 0, 0, 51, 0xFF222229);
+        // Pembe plak etiketi
+        circle(g, 0, 0, 34, 0xFF080808);
+        circle(g, 0, 0, 30, 0xFFFF6B9F);
+        circle(g, 0, 0, 23, 0xFFE95F98);
 
-        // Yansımalar
-        g.fill(-70, -2, -35, 1, 0xFF45434D);
-        g.fill(38, 22, 73, 25, 0xFF45434D);
-        g.fill(-15, -67, 22, -64, 0xFF34323B);
-
-        // Pembe etiket
-        drawCircle(g, 0, 0, 34, 0xFF080808);
-        drawCircle(g, 0, 0, 30, 0xFFFF79B0);
-        drawCircle(g, 0, 0, 24, 0xFFE95F9A);
-
-        g.fill(-13, -15, 10, -12, 0xFFFFA9CB);
-        g.fill(-3, -3, 4, 4, 0xFF17171D);
+        // Merkez
+        circle(g, 0, 0, 4, 0xFF17171D);
 
         g.pose().popPose();
     }
 
-    private void drawCircle(
-            GuiGraphics g,
-            int cx,
-            int cy,
-            int radius,
-            int color
-    ) {
-        drawEllipse(g, cx, cy, radius, radius, color);
-    }
-
-    private void drawEllipse(
-            GuiGraphics g,
-            int cx,
-            int cy,
-            int rx,
-            int ry,
-            int color
-    ) {
-        for (int row = -ry; row <= ry; row += 2) {
-            double normalized = (double) row / ry;
-
-            int halfWidth = (int) (
-                    rx * Math.sqrt(
-                            Math.max(0, 1 - normalized * normalized)
-                    )
-            );
-
-            g.fill(
-                    cx - halfWidth,
-                    cy + row,
-                    cx + halfWidth,
-                    cy + row + 2,
-                    color
-            );
-        }
-    }
-
-    // İğne artık döndürülebilir.
     private void drawTonearm(GuiGraphics g) {
-        // Sabit pivot
-        g.fill(108, -146, 132, -122, 0xFF080808);
-        g.fill(112, -142, 128, -126, 0xFFD9D0EE);
-
+        // İğnenin pivottan plağa doğru hareketi.
+        // 0 derece: yuvasında, 90 derece: aşağı, 180 derece: plağa doğru.
         g.pose().pushPose();
 
-        g.pose().translate(ARM_PIVOT_X, ARM_PIVOT_Y, 0);
+        g.pose().translate(PIVOT_X, PIVOT_Y, 0);
+        g.pose().mulPose(Axis.ZP.rotationDegrees(tonearmAngle));
 
-        g.pose().mulPose(
-                new Quaternionf().rotationZ(
-                        (float) Math.toRadians(tonearmAngle - 90)
-                )
-        );
+        // HUD'daki metal kol görünümü
+        g.fill(-5, -4, 5, 8, 0xFFB8B1A8);
+        g.fill(-3, 7, 3, 18, 0xFF49434A);
 
-        // Metal kol
-        g.fill(-7, 0, 7, 143, 0xFF080808);
-        g.fill(-3, 5, 3, 137, 0xFFB8B1CF);
-        g.fill(-3, 5, 3, 15, 0xFFD9D0EE);
+        g.fill(-3, 18, 3, 102, 0xFF302D2B);
+        g.fill(-2, 18, 2, 102, 0xFFD0C7BA);
 
-        // İğne başlığı
-        g.fill(-19, 135, 19, 166, 0xFF080808);
-        g.fill(-13, 141, 13, 159, 0xFFB8B1CF);
-        g.fill(-13, 141, 13, 149, 0xFFD9D0EE);
-        g.fill(-4, 159, 4, 170, 0xFF080808);
+        // HUD'daki pembe iğne başlığı
+        g.fill(-10, 96, 10, 110, 0xFF29242A);
+        g.fill(-8, 97, 7, 102, 0xFFFF8296);
+        g.fill(-7, 102, 7, 108, 0xFFCE456B);
+        g.fill(-2, 108, 2, 115, 0xFFFFE5D5);
 
         g.pose().popPose();
+
+        // Pivotun üstündeki bağlantı
+        g.fill(PIVOT_X - 11, PIVOT_Y - 11,
+                PIVOT_X + 11, PIVOT_Y + 11, 0xFFB8B1A8);
+        g.fill(PIVOT_X - 6, PIVOT_Y - 6,
+                PIVOT_X + 6, PIVOT_Y + 6, 0xFF49434A);
+        g.fill(PIVOT_X - 2, PIVOT_Y - 2,
+                PIVOT_X + 2, PIVOT_Y + 2, 0xFFFF8296);
     }
 
-    private float getTonearmEndX() {
-        return ARM_PIVOT_X
-                + (float) Math.cos(Math.toRadians(tonearmAngle)) * ARM_LENGTH;
-    }
+    private void drawInformation(GuiGraphics g) {
+        g.drawCenteredString(font, trim(title, 42), 0, 75, 0xFFFFFFFF);
+        g.drawCenteredString(font, trim(artist, 42), 0, 90, 0xFFB7A5A0);
 
-    private float getTonearmEndY() {
-        return ARM_PIVOT_Y
-                + (float) Math.sin(Math.toRadians(tonearmAngle)) * ARM_LENGTH;
-    }
+        int x = -125;
+        int y = 115;
+        int w = 250;
 
-    private boolean isNearTonearm(double x, double y) {
-        float endX = getTonearmEndX();
-        float endY = getTonearmEndY();
-
-        double dx = endX - ARM_PIVOT_X;
-        double dy = endY - ARM_PIVOT_Y;
-
-        double lengthSquared = dx * dx + dy * dy;
-
-        double t = (
-                (x - ARM_PIVOT_X) * dx
-                + (y - ARM_PIVOT_Y) * dy
-        ) / lengthSquared;
-
-        t = Math.max(0, Math.min(1, t));
-
-        double closestX = ARM_PIVOT_X + t * dx;
-        double closestY = ARM_PIVOT_Y + t * dy;
-
-        double distanceX = x - closestX;
-        double distanceY = y - closestY;
-
-        return distanceX * distanceX + distanceY * distanceY <= 16 * 16;
-    }
-
-    private void updateTonearmFromMouse(double mouseX, double mouseY) {
-        double dx = mouseX - ARM_PIVOT_X;
-        double dy = mouseY - ARM_PIVOT_Y;
-
-        float angle = (float) Math.toDegrees(Math.atan2(dy, dx));
-
-        tonearmAngle = Mth.clamp(angle, 55, 165);
-    }
-
-    private void drawTrackInfo(GuiGraphics g) {
-        g.drawCenteredString(font, trim(title, 42), 0, 72, WHITE);
-        g.drawCenteredString(font, trim(artist, 42), 0, 87, MUTED);
-
-        int barWidth = 250;
-        int barX = -barWidth / 2;
-        int barY = 112;
-
-        g.fill(barX, barY, barX + barWidth, barY + 3, 0xFF49434A);
+        g.fill(x, y, x + w, y + 3, 0xFF49434A);
 
         if (duration > 0) {
-            int filled = Mth.clamp(
-                    barWidth * position / duration,
-                    0,
-                    barWidth
-            );
-
-            g.fill(barX, barY, barX + filled, barY + 3, PINK);
+            int filled = Mth.clamp(w * position / duration, 0, w);
+            g.fill(x, y, x + filled, y + 3, 0xFFFF79B0);
         }
 
-        g.drawString(font, formatTime(position), barX, barY + 8, MUTED);
-
-        String endTime = formatTime(duration);
-
-        g.drawString(
-                font,
-                endTime,
-                barX + barWidth - font.width(endTime),
-                barY + 8,
-                MUTED
-        );
+        g.drawString(font, time(position), x, y + 8, 0xFFB7A5A0);
+        String end = time(duration);
+        g.drawString(font, end, x + w - font.width(end), y + 8, 0xFFB7A5A0);
     }
 
-    private void drawControls(
-            GuiGraphics g,
-            int mouseX,
-            int mouseY
-    ) {
-        int y = 170;
+    private void drawControls(GuiGraphics g, double mx, double my) {
+        int y = 175;
 
-        drawPrevious(g, -48, y, mouseX, mouseY);
-        drawPlayPause(g, 0, y, mouseX, mouseY);
-        drawNext(g, 48, y, mouseX, mouseY);
+        drawPrevious(g, -50, y, mx, my);
+        drawPlay(g, 0, y, mx, my);
+        drawNext(g, 50, y, mx, my);
     }
 
-    // Kare bloklar yerine basamaklı üçgen oklar.
-    private void drawLeftArrow(GuiGraphics g, int x, int y, int color) {
-        g.fill(x - 14, y - 9, x - 11, y + 10, color);
-
-        for (int row = -9; row <= 9; row += 3) {
-            int inset = Math.abs(row);
-
-            g.fill(
-                    x - 9 + inset,
-                    y + row,
-                    x + 9,
-                    y + row + 3,
-                    color
-            );
-        }
-    }
-
-    private void drawRightArrow(GuiGraphics g, int x, int y, int color) {
-        for (int row = -9; row <= 9; row += 3) {
-            int inset = Math.abs(row);
-
-            g.fill(
-                    x - 9,
-                    y + row,
-                    x + 9 - inset,
-                    y + row + 3,
-                    color
-            );
-        }
-
-        g.fill(x + 11, y - 9, x + 14, y + 10, color);
-    }
-
-    private void drawPrevious(
-            GuiGraphics g,
-            int x,
-            int y,
-            int mx,
-            int my
-    ) {
+    private void drawPrevious(GuiGraphics g, int x, int y, double mx, double my) {
         boolean hover = inside(mx, my, x - 17, y - 17, 34, 34);
+        g.fill(x - 17, y - 17, x + 17, y + 17,
+                hover ? 0xFF593344 : 0xFF29232D);
 
-        g.fill(
-                x - 17, y - 17, x + 17, y + 17,
-                hover ? 0xFF593344 : 0xFF29232D
-        );
-
-        drawLeftArrow(g, x, y, hover ? PINK : WHITE);
+        g.fill(x - 12, y - 9, x - 9, y + 10, 0xFFFFFFFF);
+        triangle(g, x - 7, y, false, hover ? 0xFFFF79B0 : 0xFFFFFFFF);
     }
 
-    private void drawPlayPause(
-            GuiGraphics g,
-            int x,
-            int y,
-            int mx,
-            int my
-    ) {
+    private void drawNext(GuiGraphics g, int x, int y, double mx, double my) {
+        boolean hover = inside(mx, my, x - 17, y - 17, 34, 34);
+        g.fill(x - 17, y - 17, x + 17, y + 17,
+                hover ? 0xFF593344 : 0xFF29232D);
+
+        triangle(g, x + 7, y, true, hover ? 0xFFFF79B0 : 0xFFFFFFFF);
+        g.fill(x + 9, y - 9, x + 12, y + 10, 0xFFFFFFFF);
+    }
+
+    private void triangle(GuiGraphics g, int x, int y, boolean right, int color) {
+        for (int row = -10; row <= 10; row += 2) {
+            int inset = Math.abs(row);
+            if (right) {
+                g.fill(x - 8 + inset, y + row,
+                        x + 9 - inset, y + row + 2, color);
+            } else {
+                g.fill(x - 9 + inset, y + row,
+                        x + 8 - inset, y + row + 2, color);
+            }
+        }
+    }
+
+    private void drawPlay(GuiGraphics g, int x, int y, double mx, double my) {
         boolean hover = inside(mx, my, x - 20, y - 20, 40, 40);
 
-        g.fill(
-                x - 20, y - 20, x + 20, y + 20,
-                hover ? 0xFFFF91BB : 0xFFB94D70
-        );
+        g.fill(x - 20, y - 20, x + 20, y + 20,
+                hover ? 0xFFFF91BB : 0xFFB94D70);
 
         if (playing) {
-            g.fill(x - 8, y - 10, x - 2, y + 10, WHITE);
-            g.fill(x + 3, y - 10, x + 9, y + 10, WHITE);
+            g.fill(x - 8, y - 10, x - 2, y + 10, 0xFFFFFFFF);
+            g.fill(x + 3, y - 10, x + 9, y + 10, 0xFFFFFFFF);
         } else {
-            g.fill(x - 7, y - 11, x - 2, y + 11, WHITE);
-            g.fill(x - 2, y - 8, x + 5, y + 8, WHITE);
-            g.fill(x + 5, y - 4, x + 11, y + 4, WHITE);
+            triangle(g, x, y, true, 0xFFFFFFFF);
         }
     }
 
-    private void drawNext(
-            GuiGraphics g,
-            int x,
-            int y,
-            int mx,
-            int my
-    ) {
-        boolean hover = inside(mx, my, x - 17, y - 17, 34, 34);
-
-        g.fill(
-                x - 17, y - 17, x + 17, y + 17,
-                hover ? 0xFF593344 : 0xFF29232D
-        );
-
-        drawRightArrow(g, x, y, hover ? PINK : WHITE);
-    }
-
-    private boolean inside(
-            double mx,
-            double my,
-            int x,
-            int y,
-            int w,
-            int h
-    ) {
-        return mx >= x && mx <= x + w
-                && my >= y && my <= y + h;
+    private boolean inside(double mx, double my, int x, int y, int w, int h) {
+        return mx >= x && mx <= x + w && my >= y && my <= y + h;
     }
 
     @Override
-    public boolean mouseClicked(
-            double mouseX,
-            double mouseY,
-            int button
-    ) {
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (button != GLFW.GLFW_MOUSE_BUTTON_LEFT) {
             return super.mouseClicked(mouseX, mouseY, button);
         }
 
-        int cx = width / 2;
-        int cy = height / 2;
+        double mx = (mouseX - width / 2.0) / scale;
+        double my = (mouseY - height / 2.0) / scale;
 
-        double localX = (mouseX - cx) / uiScale;
-        double localY = (mouseY - cy) / uiScale;
-
-        // Önce iğneye tıklama kontrolü.
-        if (isNearTonearm(localX, localY)) {
-            draggingTonearm = true;
-            updateTonearmFromMouse(localX, localY);
+        // İğneye yakın tıklama: sürüklemeyi başlat.
+        if (Math.abs(mx - PIVOT_X) < 20
+                && my >= PIVOT_Y - 5 && my <= PIVOT_Y + 125) {
+            dragging = true;
+            moveTonearm(mx, my);
             return true;
         }
 
-        int controlsY = 170;
+        int y = 175;
 
-        if (inside(localX, localY, -65, controlsY - 17, 34, 34)) {
+        if (inside(mx, my, -67, y - 17, 34, 34)) {
             previousTrack();
             return true;
         }
 
-        if (inside(localX, localY, -20, controlsY - 20, 40, 40)) {
+        if (inside(mx, my, -20, y - 20, 40, 40)) {
             playPause();
             return true;
         }
 
-        if (inside(localX, localY, 31, controlsY - 17, 34, 34)) {
+        if (inside(mx, my, 33, y - 17, 34, 34)) {
             nextTrack();
             return true;
         }
@@ -584,22 +361,21 @@ public class TurntableScreen extends Screen {
         return super.mouseClicked(mouseX, mouseY, button);
     }
 
+    private void moveTonearm(double mx, double my) {
+        double angle = Math.toDegrees(Math.atan2(
+                my - PIVOT_Y, mx - PIVOT_X
+        ));
+
+        tonearmAngle = Mth.clamp((float) angle, 0, 110);
+    }
+
     @Override
-    public boolean mouseDragged(
-            double mouseX,
-            double mouseY,
-            int button,
-            double dragX,
-            double dragY
-    ) {
-        if (draggingTonearm && button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
-            int cx = width / 2;
-            int cy = height / 2;
-
-            double localX = (mouseX - cx) / uiScale;
-            double localY = (mouseY - cy) / uiScale;
-
-            updateTonearmFromMouse(localX, localY);
+    public boolean mouseDragged(double mouseX, double mouseY, int button,
+                                double dragX, double dragY) {
+        if (dragging && button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+            double mx = (mouseX - width / 2.0) / scale;
+            double my = (mouseY - height / 2.0) / scale;
+            moveTonearm(mx, my);
             return true;
         }
 
@@ -607,44 +383,49 @@ public class TurntableScreen extends Screen {
     }
 
     @Override
-    public boolean mouseReleased(
-            double mouseX,
-            double mouseY,
-            int button
-    ) {
-        if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT && draggingTonearm) {
-            draggingTonearm = false;
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT && dragging) {
+            dragging = false;
             return true;
         }
-
         return super.mouseReleased(mouseX, mouseY, button);
     }
 
-    private String formatTime(int seconds) {
+    private void circle(GuiGraphics g, int x, int y, int r, int color) {
+        for (int row = -r; row <= r; row += 2) {
+            int half = (int) (r * Math.sqrt(
+                    Math.max(0, 1 - (double) row * row / (r * r))
+            ));
+            g.fill(x - half, y + row, x + half, y + row + 2, color);
+        }
+    }
+
+    private void ellipse(GuiGraphics g, int x, int y,
+                         int rx, int ry, int color) {
+        for (int row = -ry; row <= ry; row += 2) {
+            int half = (int) (rx * Math.sqrt(
+                    Math.max(0, 1 - (double) row * row / (ry * ry))
+            ));
+            g.fill(x - half, y + row, x + half, y + row + 2, color);
+        }
+    }
+
+    private String time(int seconds) {
         return String.format("%d:%02d", seconds / 60, seconds % 60);
     }
 
     private String trim(String text, int max) {
         if (text == null) return "";
-
-        return text.length() <= max
-                ? text
-                : text.substring(0, max - 1) + "…";
+        return text.length() <= max ? text : text.substring(0, max - 1) + "…";
     }
 
     @Override
-    public boolean keyPressed(
-            int keyCode,
-            int scanCode,
-            int modifiers
-    ) {
-        if (keyCode == GLFW.GLFW_KEY_B
-                || keyCode == GLFW.GLFW_KEY_ESCAPE) {
+    public boolean keyPressed(int key, int scan, int modifiers) {
+        if (key == GLFW.GLFW_KEY_B || key == GLFW.GLFW_KEY_ESCAPE) {
             onClose();
             return true;
         }
-
-        return super.keyPressed(keyCode, scanCode, modifiers);
+        return super.keyPressed(key, scan, modifiers);
     }
 
     @Override
