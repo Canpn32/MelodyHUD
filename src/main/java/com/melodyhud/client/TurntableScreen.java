@@ -32,9 +32,10 @@ public class TurntableScreen extends Screen {
 
     private float scale = 1;
 
-    // Pikap çiziminin yerel koordinatları.
     private static final int PIVOT_X = 112;
     private static final int PIVOT_Y = -135;
+
+    private static final double TONEARM_LENGTH = 103.0;
 
     public TurntableScreen() {
         super(Component.literal("MelodyHUD"));
@@ -168,21 +169,17 @@ public class TurntableScreen extends Screen {
     }
 
     private void drawPlayer(GuiGraphics g) {
-        // Ahşap gövde
         g.fill(-170, -165, 170, 45, 0xFF17100C);
         g.fill(-165, -160, 165, 39, 0xFF75401F);
         g.fill(-158, -153, 158, 32, 0xFFD18A35);
 
-        // Perspektifli üst tabla
         ellipse(g, -5, -62, 130, 85, 0xFF241C19);
         ellipse(g, -5, -65, 124, 79, 0xFF4B403A);
         ellipse(g, -5, -66, 119, 75, 0xFF19191E);
 
-        // Ön yüz
         g.fill(-165, 31, 165, 39, 0xFF82401F);
         g.fill(-145, 34, 140, 37, 0xFF4D291B);
 
-        // Sağ üstte iğne yuvası
         g.fill(105, -145, 137, -113, 0xFF39251C);
         g.fill(110, -140, 132, -118, 0xFFB8B1A8);
         g.fill(115, -135, 127, -123, 0xFF49434A);
@@ -204,33 +201,37 @@ public class TurntableScreen extends Screen {
         circle(g, 0, 0, 58, 0xFF292830);
         circle(g, 0, 0, 48, 0xFF111116);
 
-        // Pembe plak etiketi
         circle(g, 0, 0, 34, 0xFF080808);
         circle(g, 0, 0, 30, 0xFFFF6B9F);
         circle(g, 0, 0, 23, 0xFFE95F98);
-
-        // Merkez
         circle(g, 0, 0, 4, 0xFF17171D);
 
         g.pose().popPose();
     }
 
+    private double getNeedleX() {
+        return PIVOT_X - Math.sin(Math.toRadians(tonearmAngle))
+                * TONEARM_LENGTH;
+    }
+
+    private double getNeedleY() {
+        return PIVOT_Y + Math.cos(Math.toRadians(tonearmAngle))
+                * TONEARM_LENGTH;
+    }
+
     private void drawTonearm(GuiGraphics g) {
-        // İğnenin pivottan plağa doğru hareketi.
-        // 0 derece: yuvasında, 90 derece: aşağı, 180 derece: plağa doğru.
         g.pose().pushPose();
 
         g.pose().translate(PIVOT_X, PIVOT_Y, 0);
-        g.pose().mulPose(Axis.ZP.rotationDegrees(tonearmAngle));
+        g.pose().mulPose(Axis.ZP.rotationDegrees(-tonearmAngle));
 
-        // HUD'daki metal kol görünümü
+        // HUD iğnesiyle aynı metal kol ve pembe başlık.
         g.fill(-5, -4, 5, 8, 0xFFB8B1A8);
         g.fill(-3, 7, 3, 18, 0xFF49434A);
 
         g.fill(-3, 18, 3, 102, 0xFF302D2B);
         g.fill(-2, 18, 2, 102, 0xFFD0C7BA);
 
-        // HUD'daki pembe iğne başlığı
         g.fill(-10, 96, 10, 110, 0xFF29242A);
         g.fill(-8, 97, 7, 102, 0xFFFF8296);
         g.fill(-7, 102, 7, 108, 0xFFCE456B);
@@ -238,7 +239,7 @@ public class TurntableScreen extends Screen {
 
         g.pose().popPose();
 
-        // Pivotun üstündeki bağlantı
+        // Pivot bağlantısı
         g.fill(PIVOT_X - 11, PIVOT_Y - 11,
                 PIVOT_X + 11, PIVOT_Y + 11, 0xFFB8B1A8);
         g.fill(PIVOT_X - 6, PIVOT_Y - 6,
@@ -296,6 +297,7 @@ public class TurntableScreen extends Screen {
     private void triangle(GuiGraphics g, int x, int y, boolean right, int color) {
         for (int row = -10; row <= 10; row += 2) {
             int inset = Math.abs(row);
+
             if (right) {
                 g.fill(x - 8 + inset, y + row,
                         x + 9 - inset, y + row + 2, color);
@@ -320,8 +322,10 @@ public class TurntableScreen extends Screen {
         }
     }
 
-    private boolean inside(double mx, double my, int x, int y, int w, int h) {
-        return mx >= x && mx <= x + w && my >= y && my <= y + h;
+    private boolean inside(double mx, double my,
+                           int x, int y, int w, int h) {
+        return mx >= x && mx <= x + w
+                && my >= y && my <= y + h;
     }
 
     @Override
@@ -333,9 +337,16 @@ public class TurntableScreen extends Screen {
         double mx = (mouseX - width / 2.0) / scale;
         double my = (mouseY - height / 2.0) / scale;
 
-        // İğneye yakın tıklama: sürüklemeyi başlat.
-        if (Math.abs(mx - PIVOT_X) < 20
-                && my >= PIVOT_Y - 5 && my <= PIVOT_Y + 125) {
+        // Gerçek iğne başlığının konumunu hesapla.
+        double needleX = getNeedleX();
+        double needleY = getNeedleY();
+
+        double dx = mx - needleX;
+        double dy = my - needleY;
+
+        // Yalnızca başlığın yakınındaki küçük alan sürüklenebilir.
+        if ((dx * dx) / (13.0 * 13.0)
+                + (dy * dy) / (12.0 * 12.0) <= 1.0) {
             dragging = true;
             moveTonearm(mx, my);
             return true;
@@ -363,10 +374,11 @@ public class TurntableScreen extends Screen {
 
     private void moveTonearm(double mx, double my) {
         double angle = Math.toDegrees(Math.atan2(
-                my - PIVOT_Y, mx - PIVOT_X
+                PIVOT_X - mx,
+                my - PIVOT_Y
         ));
 
-        tonearmAngle = Mth.clamp((float) angle, 0, 110);
+        tonearmAngle = Mth.clamp((float) angle, 0.0F, 110.0F);
     }
 
     @Override
@@ -375,6 +387,7 @@ public class TurntableScreen extends Screen {
         if (dragging && button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
             double mx = (mouseX - width / 2.0) / scale;
             double my = (mouseY - height / 2.0) / scale;
+
             moveTonearm(mx, my);
             return true;
         }
@@ -388,14 +401,17 @@ public class TurntableScreen extends Screen {
             dragging = false;
             return true;
         }
+
         return super.mouseReleased(mouseX, mouseY, button);
     }
 
-    private void circle(GuiGraphics g, int x, int y, int r, int color) {
+    private void circle(GuiGraphics g, int x, int y,
+                        int r, int color) {
         for (int row = -r; row <= r; row += 2) {
             int half = (int) (r * Math.sqrt(
                     Math.max(0, 1 - (double) row * row / (r * r))
             ));
+
             g.fill(x - half, y + row, x + half, y + row + 2, color);
         }
     }
@@ -406,6 +422,7 @@ public class TurntableScreen extends Screen {
             int half = (int) (rx * Math.sqrt(
                     Math.max(0, 1 - (double) row * row / (ry * ry))
             ));
+
             g.fill(x - half, y + row, x + half, y + row + 2, color);
         }
     }
@@ -416,7 +433,9 @@ public class TurntableScreen extends Screen {
 
     private String trim(String text, int max) {
         if (text == null) return "";
-        return text.length() <= max ? text : text.substring(0, max - 1) + "…";
+        return text.length() <= max
+                ? text
+                : text.substring(0, max - 1) + "…";
     }
 
     @Override
@@ -425,6 +444,7 @@ public class TurntableScreen extends Screen {
             onClose();
             return true;
         }
+
         return super.keyPressed(key, scan, modifiers);
     }
 
