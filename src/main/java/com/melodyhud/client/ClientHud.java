@@ -267,10 +267,10 @@ public class ClientHud {
         g.fill(x, y, x + w, y + h, 0xE51A1A1E);
         g.fill(x, y, x + 3, y + h, 0xFFFF6B83);
 
-        // Pikap gövdesi ve sabit parçalar
+        // Kahverengi pikap gövdesi
         drawTurntable(g, x + 12, y + 13);
 
-        // Yalnızca plak döner
+        // Dönen plak
         g.pose().pushPose();
 
         g.pose().translate(x + 30, y + 31, 0);
@@ -281,6 +281,9 @@ public class ClientHud {
         drawVinyl(g, -15, -15);
 
         g.pose().popPose();
+
+        // İğne plağın ÜZERİNE çizilir.
+        drawTonearm(g, x + 12, y + 13);
 
         // Şarkı adı
         g.drawString(
@@ -350,47 +353,78 @@ public class ClientHud {
         }
     }
 
-    // Sabit pikap gövdesi, tabla çerçevesi ve kol.
+    // Kahverengi ahşap pikap kasası ve tabla.
     private static void drawTurntable(
             GuiGraphics g,
             int x,
             int y
     ) {
 
-        // Pikap kasası
-        g.fill(x, y + 2, x + 36, y + 34, 0xFF09090D);
-        g.fill(x + 1, y + 1, x + 35, y + 33, 0xFF34343D);
-        g.fill(x + 2, y + 2, x + 34, y + 32, 0xFF222229);
+        // Koyu dış çerçeve
+        g.fill(x, y + 2, x + 36, y + 34, 0xFF24150F);
 
-        // Alt kenar ve gövde parlaklığı
-        g.fill(x + 2, y + 32, x + 34, y + 34, 0xFF111116);
-        g.fill(x + 3, y + 2, x + 33, y + 3, 0xFF555560);
+        // Ahşap gövde
+        g.fill(x + 1, y + 1, x + 35, y + 33, 0xFF68452D);
+        g.fill(x + 2, y + 2, x + 34, y + 32, 0xFF875638);
+
+        // Ahşap ışık ve gölge detayları
+        g.fill(x + 3, y + 2, x + 33, y + 4, 0xFFB47A52);
+        g.fill(x + 3, y + 5, x + 5, y + 30, 0xFF9A6745);
+        g.fill(x + 3, y + 31, x + 33, y + 33, 0xFF3D261A);
+        g.fill(x + 7, y + 29, x + 30, y + 31, 0xFF70452D);
+
+        // Ahşap damarları
+        g.fill(x + 7, y + 3, x + 15, y + 4, 0xFF9A6745);
+        g.fill(x + 20, y + 3, x + 29, y + 4, 0xFF9A6745);
 
         // Tabla dış halkası
-        g.fill(x + 2, y + 3, x + 33, y + 32, 0xFF111116);
-        g.fill(x + 3, y + 4, x + 32, y + 31, 0xFF555560);
-        g.fill(x + 4, y + 5, x + 31, y + 30, 0xFF202027);
+        g.fill(x + 3, y + 4, x + 32, y + 31, 0xFF302D2B);
+        g.fill(x + 4, y + 5, x + 31, y + 30, 0xFF777078);
+        g.fill(x + 5, y + 6, x + 30, y + 29, 0xFF17171D);
 
         // Pikap kolunun dayanağı
-        g.fill(x + 29, y + 3, x + 34, y + 8, 0xFF777782);
-        g.fill(x + 30, y + 4, x + 33, y + 7, 0xFF292932);
-        g.fill(x + 31, y + 5, x + 32, y + 6, 0xFFB9B9C2);
-
-        // Metal kol
-        g.fill(x + 29, y + 7, x + 30, y + 8, 0xFFB9B9C2);
-        g.fill(x + 28, y + 8, x + 29, y + 9, 0xFFB9B9C2);
-        g.fill(x + 27, y + 9, x + 28, y + 10, 0xFFB9B9C2);
-        g.fill(x + 26, y + 10, x + 27, y + 11, 0xFFB9B9C2);
-        g.fill(x + 25, y + 11, x + 26, y + 12, 0xFFB9B9C2);
-        g.fill(x + 24, y + 12, x + 25, y + 13, 0xFFB9B9C2);
-
-        // İğne başlığı
-        g.fill(x + 22, y + 12, x + 25, y + 14, 0xFFFF8296);
-        g.fill(x + 22, y + 14, x + 24, y + 15, 0xFFCE456B);
+        g.fill(x + 29, y + 3, x + 34, y + 8, 0xFFB8B1A8);
+        g.fill(x + 30, y + 4, x + 33, y + 7, 0xFF49434A);
+        g.fill(x + 31, y + 5, x + 32, y + 6, 0xFFE0D7C9);
 
         // Küçük kontrol düğmesi
-        g.fill(x + 3, y + 27, x + 6, y + 30, 0xFF777782);
+        g.fill(x + 3, y + 27, x + 6, y + 30, 0xFF30231C);
         g.fill(x + 4, y + 28, x + 5, y + 29, 0xFFFF6B83);
+    }
+
+    // Plak üstünde görünen metal pikap kolu ve iğne.
+    private static void drawTonearm(
+            GuiGraphics g,
+            int x,
+            int y
+    ) {
+
+        // Kolun gölgesi
+        g.fill(x + 30, y + 7, x + 32, y + 9, 0xFF302D2B);
+        g.fill(x + 29, y + 9, x + 31, y + 11, 0xFF302D2B);
+        g.fill(x + 28, y + 11, x + 30, y + 13, 0xFF302D2B);
+        g.fill(x + 27, y + 13, x + 29, y + 15, 0xFF302D2B);
+        g.fill(x + 26, y + 15, x + 28, y + 17, 0xFF302D2B);
+
+        // Parlak metal kol
+        g.fill(x + 30, y + 6, x + 31, y + 8, 0xFFE0D7C9);
+        g.fill(x + 29, y + 8, x + 30, y + 10, 0xFFE0D7C9);
+        g.fill(x + 28, y + 10, x + 29, y + 12, 0xFFD0C7BA);
+        g.fill(x + 27, y + 12, x + 28, y + 14, 0xFFD0C7BA);
+        g.fill(x + 26, y + 14, x + 27, y + 16, 0xFFE0D7C9);
+
+        // İğne başlığı
+        g.fill(x + 24, y + 14, x + 28, y + 17, 0xFF29242A);
+        g.fill(x + 24, y + 14, x + 27, y + 15, 0xFFFF8296);
+        g.fill(x + 25, y + 15, x + 27, y + 17, 0xFFCE456B);
+
+        // İğnenin ucu
+        g.fill(x + 25, y + 17, x + 26, y + 19, 0xFFFFE5D5);
+
+        // Kolun bağlantı noktası
+        g.fill(x + 29, y + 3, x + 34, y + 8, 0xFFB8B1A8);
+        g.fill(x + 30, y + 4, x + 33, y + 7, 0xFF49434A);
+        g.fill(x + 31, y + 5, x + 32, y + 6, 0xFFFF8296);
     }
 
     // Dönen plak.
