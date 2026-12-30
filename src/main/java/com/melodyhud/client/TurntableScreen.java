@@ -34,7 +34,6 @@ public class TurntableScreen extends Screen {
 
     private static final int PIVOT_X = 112;
     private static final int PIVOT_Y = -135;
-
     private static final double TONEARM_LENGTH = 103.0;
 
     public TurntableScreen() {
@@ -262,6 +261,7 @@ public class TurntableScreen extends Screen {
         }
 
         g.drawString(font, time(position), x, y + 8, 0xFFB7A5A0);
+
         String end = time(duration);
         g.drawString(font, end, x + w - font.width(end), y + 8, 0xFFB7A5A0);
     }
@@ -277,39 +277,35 @@ public class TurntableScreen extends Screen {
     private void drawPrevious(GuiGraphics g, int x, int y, double mx, double my) {
         boolean hover = inside(mx, my, x - 17, y - 17, 34, 34);
 
+        int color = hover ? 0xFFFF79B0 : 0xFFFFFFFF;
+
         g.fill(x - 17, y - 17, x + 17, y + 17,
                 hover ? 0xFF593344 : 0xFF29232D);
 
-        // Sol üçgen
-        for (int row = 0; row < 16; row++) {
-            int start = x + 5 - row / 2;
-            int end = x + 6;
-
-            g.fill(start, y - 8 + row, end, y - 7 + row,
-                    hover ? 0xFFFF79B0 : 0xFFFFFFFF);
+        for (int row = -8; row <= 8; row += 2) {
+            int inset = Math.abs(row);
+            g.fill(x - 7 + inset, y + row,
+                    x + 8, y + row + 2, color);
         }
 
-        // Dikey çizgi
-        g.fill(x - 9, y - 9, x - 6, y + 9, 0xFFFFFFFF);
+        g.fill(x - 13, y - 9, x - 10, y + 9, color);
     }
 
     private void drawNext(GuiGraphics g, int x, int y, double mx, double my) {
         boolean hover = inside(mx, my, x - 17, y - 17, 34, 34);
 
+        int color = hover ? 0xFFFF79B0 : 0xFFFFFFFF;
+
         g.fill(x - 17, y - 17, x + 17, y + 17,
                 hover ? 0xFF593344 : 0xFF29232D);
 
-        // Sağ üçgen
-        for (int row = 0; row < 16; row++) {
-            int start = x - 6;
-            int end = x - 5 + row / 2;
-
-            g.fill(start, y - 8 + row, end, y - 7 + row,
-                    hover ? 0xFFFF79B0 : 0xFFFFFFFF);
+        for (int row = -8; row <= 8; row += 2) {
+            int inset = Math.abs(row);
+            g.fill(x - 8, y + row,
+                    x + 7 - inset, y + row + 2, color);
         }
 
-        // Dikey çizgi
-        g.fill(x + 6, y - 9, x + 9, y + 9, 0xFFFFFFFF);
+        g.fill(x + 10, y - 9, x + 13, y + 9, color);
     }
 
     private void drawPlay(GuiGraphics g, int x, int y, double mx, double my) {
@@ -356,11 +352,8 @@ public class TurntableScreen extends Screen {
         double mx = (mouseX - width / 2.0) / scale;
         double my = (mouseY - height / 2.0) / scale;
 
-        double needleX = getNeedleX();
-        double needleY = getNeedleY();
-
-        double dx = mx - needleX;
-        double dy = my - needleY;
+        double dx = mx - getNeedleX();
+        double dy = my - getNeedleY();
 
         if ((dx * dx) / (13.0 * 13.0)
                 + (dy * dy) / (12.0 * 12.0) <= 1.0) {
@@ -389,9 +382,10 @@ public class TurntableScreen extends Screen {
         return super.mouseClicked(mouseX, mouseY, button);
     }
 
+    // DÜZELTİLEN METOT: Fare sağa giderse iğne sağa gider.
     private void moveTonearm(double mx, double my) {
         double angle = Math.toDegrees(Math.atan2(
-                mx - PIVOT_X,
+                PIVOT_X - mx,
                 my - PIVOT_Y
         ));
 
