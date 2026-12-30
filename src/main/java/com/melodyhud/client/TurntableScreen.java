@@ -223,9 +223,8 @@ public class TurntableScreen extends Screen {
         g.pose().pushPose();
 
         g.pose().translate(PIVOT_X, PIVOT_Y, 0);
-        g.pose().mulPose(Axis.ZP.rotationDegrees(-tonearmAngle));
+        g.pose().mulPose(Axis.ZP.rotationDegrees(tonearmAngle));
 
-        // HUD iğnesiyle aynı metal kol ve pembe başlık.
         g.fill(-5, -4, 5, 8, 0xFFB8B1A8);
         g.fill(-3, 7, 3, 18, 0xFF49434A);
 
@@ -239,7 +238,6 @@ public class TurntableScreen extends Screen {
 
         g.pose().popPose();
 
-        // Pivot bağlantısı
         g.fill(PIVOT_X - 11, PIVOT_Y - 11,
                 PIVOT_X + 11, PIVOT_Y + 11, 0xFFB8B1A8);
         g.fill(PIVOT_X - 6, PIVOT_Y - 6,
@@ -278,34 +276,40 @@ public class TurntableScreen extends Screen {
 
     private void drawPrevious(GuiGraphics g, int x, int y, double mx, double my) {
         boolean hover = inside(mx, my, x - 17, y - 17, 34, 34);
+
         g.fill(x - 17, y - 17, x + 17, y + 17,
                 hover ? 0xFF593344 : 0xFF29232D);
 
-        g.fill(x - 12, y - 9, x - 9, y + 10, 0xFFFFFFFF);
-        triangle(g, x - 7, y, false, hover ? 0xFFFF79B0 : 0xFFFFFFFF);
+        // Sol üçgen
+        for (int row = 0; row < 16; row++) {
+            int start = x + 5 - row / 2;
+            int end = x + 6;
+
+            g.fill(start, y - 8 + row, end, y - 7 + row,
+                    hover ? 0xFFFF79B0 : 0xFFFFFFFF);
+        }
+
+        // Dikey çizgi
+        g.fill(x - 9, y - 9, x - 6, y + 9, 0xFFFFFFFF);
     }
 
     private void drawNext(GuiGraphics g, int x, int y, double mx, double my) {
         boolean hover = inside(mx, my, x - 17, y - 17, 34, 34);
+
         g.fill(x - 17, y - 17, x + 17, y + 17,
                 hover ? 0xFF593344 : 0xFF29232D);
 
-        triangle(g, x + 7, y, true, hover ? 0xFFFF79B0 : 0xFFFFFFFF);
-        g.fill(x + 9, y - 9, x + 12, y + 10, 0xFFFFFFFF);
-    }
+        // Sağ üçgen
+        for (int row = 0; row < 16; row++) {
+            int start = x - 6;
+            int end = x - 5 + row / 2;
 
-    private void triangle(GuiGraphics g, int x, int y, boolean right, int color) {
-        for (int row = -10; row <= 10; row += 2) {
-            int inset = Math.abs(row);
-
-            if (right) {
-                g.fill(x - 8 + inset, y + row,
-                        x + 9 - inset, y + row + 2, color);
-            } else {
-                g.fill(x - 9 + inset, y + row,
-                        x + 8 - inset, y + row + 2, color);
-            }
+            g.fill(start, y - 8 + row, end, y - 7 + row,
+                    hover ? 0xFFFF79B0 : 0xFFFFFFFF);
         }
+
+        // Dikey çizgi
+        g.fill(x + 6, y - 9, x + 9, y + 9, 0xFFFFFFFF);
     }
 
     private void drawPlay(GuiGraphics g, int x, int y, double mx, double my) {
@@ -319,6 +323,21 @@ public class TurntableScreen extends Screen {
             g.fill(x + 3, y - 10, x + 9, y + 10, 0xFFFFFFFF);
         } else {
             triangle(g, x, y, true, 0xFFFFFFFF);
+        }
+    }
+
+    private void triangle(GuiGraphics g, int x, int y,
+                          boolean right, int color) {
+        for (int row = -10; row <= 10; row += 2) {
+            int inset = Math.abs(row);
+
+            if (right) {
+                g.fill(x - 8 + inset, y + row,
+                        x + 9 - inset, y + row + 2, color);
+            } else {
+                g.fill(x - 9 + inset, y + row,
+                        x + 8 - inset, y + row + 2, color);
+            }
         }
     }
 
@@ -337,14 +356,12 @@ public class TurntableScreen extends Screen {
         double mx = (mouseX - width / 2.0) / scale;
         double my = (mouseY - height / 2.0) / scale;
 
-        // Gerçek iğne başlığının konumunu hesapla.
         double needleX = getNeedleX();
         double needleY = getNeedleY();
 
         double dx = mx - needleX;
         double dy = my - needleY;
 
-        // Yalnızca başlığın yakınındaki küçük alan sürüklenebilir.
         if ((dx * dx) / (13.0 * 13.0)
                 + (dy * dy) / (12.0 * 12.0) <= 1.0) {
             dragging = true;
@@ -374,11 +391,11 @@ public class TurntableScreen extends Screen {
 
     private void moveTonearm(double mx, double my) {
         double angle = Math.toDegrees(Math.atan2(
-                PIVOT_X - mx,
+                mx - PIVOT_X,
                 my - PIVOT_Y
         ));
 
-        tonearmAngle = Mth.clamp((float) angle, 0.0F, 110.0F);
+        tonearmAngle = Mth.clamp((float) angle, -110.0F, 110.0F);
     }
 
     @Override
